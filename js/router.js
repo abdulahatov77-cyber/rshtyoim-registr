@@ -4,8 +4,8 @@ const PageLoader = {
   _pending: new Map(),
   _pages: {
     dashboard:            { src: 'js/pages/dashboard.js?v=20261006-karta2', deps: ['pd', 'agePyramid', 'charts', 'treatmentFlow'] },
-    'infarkt-yangi':      { src: 'js/pages/infarkt-yangi.js?v=20261211-cdss', deps: ['calculators', 'cdss'] },
-    'insult-yangi':       { src: 'js/pages/insult-yangi.js?v=20261006-varaqa', deps: ['calculators', 'cdss'] },
+    'infarkt-yangi':      { src: 'js/pages/infarkt-yangi.js?v=20261211-saqlash', deps: ['calculators', 'cdss'] },
+    'insult-yangi':       { src: 'js/pages/insult-yangi.js?v=20261211-saqlash', deps: ['calculators', 'cdss'] },
     'infarkt-reyestri':   { src: 'js/pages/infarkt-reyestri.js?v=20260926-i18n-r69' },
     'insult-reyestri':    { src: 'js/pages/insult-reyestri.js?v=20260926-i18n-r72' },
     'bemor-karta':        { src: 'js/pages/bemor-karta.js?v=20261006-varaqa', deps: ['calculators'] },

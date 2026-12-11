@@ -583,12 +583,20 @@ const InfarktYangiPage = {
     const box = document.getElementById('cdss-baholash');
     if (!box) return;
     if (typeof CDSS === 'undefined' || typeof CDSSUI === 'undefined') return;
+    const kirish = InfarktYangiPage._cdssKirish();
+    if (!kirish) { box.innerHTML = ''; return; }
+    CDSSUI.baholash(box, CDSS.infarkt(kirish));
+  },
+
+  // Blok uchun kirish ma'lumotlari: avval formadagi maydonlardan, bo'lmasa _data dan.
+  // Tashxis ham, Killip ham kiritilmagan bo'lsa null (blok chizilmaydi, saqlanmaydi).
+  _cdssKirish() {
     const d = InfarktYangiPage._data || {};
     const qiymat = id => { const el = document.getElementById(id); return el ? el.value : (d[id] || ''); };
 
     const turi = qiymat('infarkt_turi');
     const killip = qiymat('killip');
-    if (!turi && !killip) { box.innerHTML = ''; return; }
+    if (!turi && !killip) return null;
 
     const sysEl = document.getElementById('qon_sistolik');
     const sys = sysEl ? sysEl.value : String(d.qon_bosimi || '').split('/')[0];
@@ -607,7 +615,7 @@ const InfarktYangiPage = {
     const graceRaw = qiymat('grace_bali');
 
     const imk = InfarktYangiPage._cdssImkoniyat();
-    CDSSUI.baholash(box, CDSS.infarkt({
+    return {
       infarkt_turi: turi || null,
       ekg_natija: ekg,
       killip: killip || null,
@@ -621,7 +629,19 @@ const InfarktYangiPage = {
       vazn: d.vazn || null,
       xavf_omillari: xavf.length ? xavf : null,
       muassasa_imkoniyat: imk
-    }));
+    };
+  },
+
+  // Saqlash paytidagi tavsiyani yozuvga qo'shadi. Xato bo'lsa bemorni saqlashga to'sqinlik qilmaydi.
+  _cdssSaqlash(payload) {
+    try {
+      if (typeof CDSS === 'undefined' || !CDSS.saqlashUchun) return;
+      const kirish = InfarktYangiPage._cdssKirish();
+      if (!kirish) return;
+      Object.assign(payload, DB.cdssMaydonlari(CDSS.saqlashUchun(CDSS.infarkt(kirish))));
+    } catch (e) {
+      console.warn('Klinik qaror yordamchisi natijasi saqlanmadi:', e);
+    }
   },
 
   // Muassasada angiografiya borligi (bazadan bir marta o'qiladi, keyin blok qayta chiziladi)
@@ -1499,6 +1519,7 @@ const InfarktYangiPage = {
         payload.reperfuziya_rad_sababi = sabab;
       }
 
+      InfarktYangiPage._cdssSaqlash(payload);
       const saved = await DB.infarktQabul(payload);
       // O'tkazilgan bemor qabul qilindi — marshrutni transfer_log ga yozamiz.
       // Manba: dublikat tekshiruvidan (o'sha kuni) yoki "Qabul kutilmoqda" dan

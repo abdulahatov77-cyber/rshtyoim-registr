@@ -473,16 +473,22 @@ const InsultYangiPage = {
     const box = document.getElementById('cdss-baholash');
     if (!box) return;
     if (typeof CDSS === 'undefined' || typeof CDSSUI === 'undefined') return;
-    const d = InsultYangiPage._data || {};
+    const kirish = InsultYangiPage._cdssKirish();
+    if (!kirish) { box.innerHTML = ''; return; }
+    CDSSUI.baholash(box, CDSS.insult(kirish));
+  },
 
-    // Klinik ma'lumot boshlanmaguncha blok chizilmaydi (bo'sh formada shovqin bo'lmasin)
-    if (!d.insult_turi && !d.gcs_bali && !d.nihss_qabul && !d.mskt) { box.innerHTML = ''; return; }
+  // Blok uchun kirish ma'lumotlari. Klinik ma'lumot boshlanmaguncha null
+  // (bo'sh formada blok chizilmaydi va tavsiya saqlanmaydi).
+  _cdssKirish() {
+    const d = InsultYangiPage._data || {};
+    if (!d.insult_turi && !d.gcs_bali && !d.nihss_qabul && !d.mskt) return null;
 
     const [sys, dia] = String(d.qon_bosimi || '').split('/');
     const soatRaw = parseInt(d._simptom_soat_raw);
     const uyqu = /uyqu/i.test(d.simptom_vaqt || '');
 
-    CDSSUI.baholash(box, CDSS.insult({
+    return {
       insult_turi: d.insult_turi || null,
       gcs:         d.gcs_bali   || null,
       nihss:       d.nihss_qabul || null,
@@ -493,7 +499,19 @@ const InsultYangiPage = {
       qabul_vaqt:  d.qabul_vaqt || null,
       sbp:         sys || null,
       dbp:         dia || null
-    }));
+    };
+  },
+
+  // Saqlash paytidagi tavsiyani yozuvga qo'shadi. Xato bo'lsa bemorni saqlashga to'sqinlik qilmaydi.
+  _cdssSaqlash(payload) {
+    try {
+      if (typeof CDSS === 'undefined' || !CDSS.saqlashUchun) return;
+      const kirish = InsultYangiPage._cdssKirish();
+      if (!kirish) return;
+      Object.assign(payload, DB.cdssMaydonlari(CDSS.saqlashUchun(CDSS.insult(kirish))));
+    } catch (e) {
+      console.warn('Klinik qaror yordamchisi natijasi saqlanmadi:', e);
+    }
   },
 
   // ============ 4-BO'LIM: Diagnostika va Muolaja ============
@@ -1760,6 +1778,7 @@ const InsultYangiPage = {
         payload.reperfuziya_rad_sababi = sabab;
       }
 
+      InsultYangiPage._cdssSaqlash(payload);
       const saved = await DB.insultQabul(payload);
       // O'tkazilgan bemor qabul qilindi — marshrutni transfer_log ga yozamiz.
       // Manba: dublikat tekshiruvidan (o'sha kuni) yoki "Qabul kutilmoqda" dan

@@ -733,6 +733,25 @@ const DB = {
   },
 
   // Infarkt CRUD
+  // Klinik qaror yordamchisining saqlanadigan natijasi (insult_qabul va infarkt_qabul)
+  CDSS_USTUNLAR: ['cdss_versiya','cdss_vaqt','cdss_daraja','cdss_kodlar','cdss_xulosa','cdss_tavsiya','cdss_profilaktika'],
+
+  // CDSS.saqlashUchun() natijasidan faqat bazadagi ustunlarni ajratadi
+  cdssMaydonlari(obj) {
+    const r = {};
+    for (const k of DB.CDSS_USTUNLAR) if (obj && obj[k] !== undefined) r[k] = obj[k];
+    return r;
+  },
+
+  // Xato "cdss_* ustuni topilmadi" bo'lsa, shu maydonlarni olib tashlaydi va true qaytaradi
+  _cdssUstunYoq(error, clean) {
+    const m = String(error?.message || '');
+    const bor = DB.CDSS_USTUNLAR.some(k => clean[k] !== undefined);
+    if (!bor || !/cdss_/.test(m) || !(error.code === 'PGRST204' || error.code === '42703' || /column/i.test(m))) return false;
+    for (const k of DB.CDSS_USTUNLAR) delete clean[k];
+    return true;
+  },
+
   async infarktQabul(data) {
     const user = await Auth.getUser();
     // Faqat mavjud ustunlarni yuboramiz
@@ -746,7 +765,8 @@ const DB = {
       'tez_yordam_kelgan_vaqt','tlt_vaqt','pci_vaqt',
       'muolaja_turi','angio_natija','otkazilgan_muassasa','otkazish_sababi',
       'dinamika_muolaja_turi','dinamika_izoh','reperfuziya_rad_sababi',
-      'shifokor_fio','shifokor_tel','status'
+      'shifokor_fio','shifokor_tel','status',
+      ...DB.CDSS_USTUNLAR
     ];
     const clean = {};
     for (const k of allowed) {
@@ -770,6 +790,8 @@ const DB = {
         .select()
         .single();
       if (!error) return result;
+      // Klinik qaror yordamchisi ustunlari bazada hali bo'lmasa — ularsiz qayta yozamiz
+      if (DB._cdssUstunYoq(error, clean)) { attempt--; continue; }
       // 23505 = unique_violation; constraint nomi o'zgarsa ham ishlaydi
       const isKtDup = error.code === '23505' || error.message?.includes('kt_no');
       if (!isKtDup) throw error;
@@ -905,7 +927,8 @@ const DB = {
       'aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6','aspects_baholandi',
       'tez_yordam_kelgan_vaqt','kt_vaqti','trombolizis_vaqti','trombektomiya_vaqti',
       'dinamika_muolaja_turi','dinamika_izoh','reperfuziya_rad_sababi',
-      'shifokor_fio','shifokor_tel','status'
+      'shifokor_fio','shifokor_tel','status',
+      ...DB.CDSS_USTUNLAR
     ];
     const clean = {};
     for (const k of allowed) {
@@ -926,6 +949,8 @@ const DB = {
         .select()
         .single();
       if (!error) return result;
+      // Klinik qaror yordamchisi ustunlari bazada hali bo'lmasa — ularsiz qayta yozamiz
+      if (DB._cdssUstunYoq(error, clean)) { attempt--; continue; }
       // 23505 = unique_violation; constraint nomi o'zgarsa ham ishlaydi
       const isKtDup = error.code === '23505' || error.message?.includes('kt_no');
       if (!isKtDup) throw error;
