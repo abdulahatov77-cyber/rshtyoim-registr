@@ -1098,7 +1098,7 @@ const BemorKartaPage = {
         // Birinchi o'tkazish manzili saqlanadi (keyingilari uni almashtirmaydi).
         await DB.bemorChiqarish(
           BemorKartaPage._type, p.kt_no, 'otkazildi',
-          p.otkazilgan_muassasa || otkazilganMuassasa, null
+          p.otkazilgan_muassasa || otkazilganMuassasa, null, p.id
         );
         BemorKartaPage._patient.status = 'otkazildi';
         // Telegram xabar — o'tkazish
@@ -2418,7 +2418,7 @@ const BemorKartaPage = {
           reabil_markaz: reabilMarkaz,
           otkazish_sababi: status === 'otkazildi' ? otkazSabab : null,
           olim_sababi: natija === 'Vafot etdi' ? 'Vafot etdi' : null
-        });
+        }, BemorKartaPage._patient.id);
       } else {
         await DB.bemorChiqarish('insult', kt_no, status, otkazilganMuassasa, {
           chiqish_sana,
@@ -2428,7 +2428,7 @@ const BemorKartaPage = {
           boshqa_shifoxona: boshqaShifoxona,
           reabil_markaz: reabilMarkaz,
           otkazish_sababi: status === 'otkazildi' ? otkazSabab : null
-        });
+        }, BemorKartaPage._patient.id);
       }
 
       showToast(t('discharge.success'), 'success');

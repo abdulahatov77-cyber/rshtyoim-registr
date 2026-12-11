@@ -542,6 +542,7 @@ const QabulPage = {
     closeModal();
     Router.go(r._turi === 'infarkt' ? 'infarkt-yangi' : 'insult-yangi', {
       qabul_kt:    r.kt_no,
+      qabul_id:    r.id,
       qabul_turi:  r._turi,
       kelish_vaqt: `${sana}T${soat}`
     });

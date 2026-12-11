@@ -76,6 +76,47 @@ const Auth = {
     return session;
   },
 
+  // Sessiya tugaganini bildiruvchi xatomi? Sessiyasiz so'rovni baza 401 yoki
+  // 42501 ("permission denied") bilan rad etadi. Ikkinchisi oldin tanilmasdi:
+  // sahifa "Qayta urinish" tugmasi bilan qolib, sessiyasiz so'rovlar davom etardi.
+  isAuthError(err) {
+    if (!err) return false;
+    const code = String(err.code || '');
+    const status = Number(err.status || err.statusCode || 0);
+    const msg = String(err.message || err || '');
+    return status === 401 || code === '42501' || code === 'PGRST301' || code === 'PGRST303' ||
+      /jwt|permission denied|not authenticated|refresh token|session (?:missing|expired)/i.test(msg);
+  },
+
+  // Sessiya xatosi bo'lsa: sessiyani bir marta yangilashga urinadi, bo'lmasa kirish
+  // sahifasiga qaytaradi. true — foydalanuvchi kirish sahifasiga yuborildi.
+  _redirecting: false,
+  async handleAuthError(err) {
+    if (!Auth.isAuthError(err)) return false;
+    let session = null;
+    try { session = await Auth.getSession(); } catch (e) { session = null; }
+    if (session) {
+      try {
+        const { data, error } = await getSupabase().auth.refreshSession();
+        if (!error && data?.session) return false;   // sessiya tirik: bu oddiy ruxsat xatosi
+      } catch (e) { /* quyida kirish sahifasiga qaytaramiz */ }
+    }
+    if (Auth._redirecting) return true;
+    Auth._redirecting = true;
+    try {
+      try { await getSupabase().auth.signOut({ scope: 'local' }); } catch (e) { /* baribir qaytaramiz */ }
+      Auth._userCache = null;
+      Profile._cache = {};
+      if (typeof Router !== 'undefined' && Router._current !== 'login') {
+        showToast(t('auth.sessionExpired'), 'warning', 5000);
+        Router.go('login');
+      }
+    } finally {
+      setTimeout(() => { Auth._redirecting = false; }, 3000);
+    }
+    return true;
+  },
+
   onAuthStateChange(callback) {
     return getSupabase().auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN') Auth._userCache = session?.user || null;
@@ -397,7 +438,7 @@ const DB = {
       return viloyatRejim && !tanishMuassasalar.has(k);
     };
 
-    const cols = 'kt_no,fio,tugilgan_sana,tugilgan_yil,jins,vazn,boy,fuqarolik,' +
+    const cols = 'id,kt_no,fio,tugilgan_sana,tugilgan_yil,jins,vazn,boy,fuqarolik,' +
                  'yashash_viloyat,yashash_tuman,chet_el_davlati,viloyat,muassasa,' +
                  'qabul_vaqt,muolaja_turi,otkazilgan_muassasa,status';
     // Manzil bo'yicha saralash serverda emas, shu yerda — nomlar aynan mos
@@ -591,11 +632,52 @@ const DB = {
   },
 
   // Bitta yuborilgan bemorni kt_no bo'yicha olish (formani to'ldirish uchun)
-  async yuborilganBemor(kt_no, turi) {
-    if (!kt_no) return null;
+  // Raqam har yili 1 dan boshlanadi va muassasalar orasida takrorlanadi, shuning
+  // uchun avval aniq qabul (id) bo'yicha olinadi; id bo'lmasa eng oxirgi qabul.
+  async yuborilganBemor(kt_no, turi, qabulId) {
+    if (!kt_no && !qabulId) return null;
     const t = turi === 'infarkt' ? 'infarkt_qabul' : 'insult_qabul';
-    const { data } = await getSupabase().from(t).select('*').eq('kt_no', kt_no).maybeSingle();
-    return data || null;
+    const sb = getSupabase();
+    if (qabulId) {
+      const { data } = await sb.from(t).select('*').eq('id', qabulId).maybeSingle();
+      if (data) return data;
+    }
+    if (!kt_no) return null;
+    const { data } = await sb.from(t).select('*').eq('kt_no', kt_no)
+      .order('qabul_vaqt', { ascending: false }).limit(1);
+    return (data && data[0]) || null;
+  },
+
+  // Raqam shu muassasada shu yilda band-mi? (bazadagi cheklov: raqam + muassasa + qabul yili)
+  // Topilsa { id, kt_no }, aks holda null. Tekshirib bo'lmasa ham null — saqlashda baza baribir tekshiradi.
+  async ktBandmi(turi, kt_no, muassasa, qabul_vaqt) {
+    const raqam = String(kt_no || '').trim();
+    if (!raqam || !muassasa) return null;
+    const t = turi === 'infarkt' ? 'infarkt_qabul' : 'insult_qabul';
+    const yil = DB._qabulYili(qabul_vaqt);
+    try {
+      let q = getSupabase().from(t).select('id,kt_no').eq('kt_no', raqam).eq('muassasa', muassasa);
+      if (yil) q = q.eq('qabul_yili', yil);
+      const { data, error } = await q.limit(1);
+      if (error) return null;
+      return (data && data[0]) || null;
+    } catch (e) { return null; }
+  },
+
+  // Qabul vaqtining Toshkent bo'yicha yili (bazadagi qabul_yili ustuni bilan bir xil hisob)
+  _qabulYili(qabul_vaqt) {
+    let d;
+    if (!qabul_vaqt) d = new Date();
+    else if (/Z$|[+-]\d\d:\d\d$/.test(qabul_vaqt)) d = new Date(qabul_vaqt);
+    else d = new Date(String(qabul_vaqt).length <= 10 ? qabul_vaqt + 'T00:00:00+05:00' : qabul_vaqt + ':00+05:00');
+    if (isNaN(d)) return null;
+    return new Date(d.getTime() + 5 * 3600000).getUTCFullYear();
+  },
+
+  _ktBandXato(kt_no, qabul_vaqt) {
+    const err = new Error(t('registry.ktTaken', { kt: kt_no, year: DB._qabulYili(qabul_vaqt) || '' }));
+    err.code = 'KT_TAKEN';
+    return err;
   },
 
   // O'tkazilgan bemor yangi muassasada qabul qilinganda marshrutni yozamiz.
@@ -652,6 +734,7 @@ const DB = {
     //   - AVTOMATIK raqam bo'lsa  → yangisini o'ylab topamiz (5 urinish)
     //   - QO'LDA yozilgan raqam bo'lsa → jimgina almashtirmaymiz, xato ko'rsatamiz
     //     (aks holda kasallik tarixi qog'ozidagi raqam bilan reyestr bog'lanmay qoladi)
+    if (typeof clean.kt_no === 'string') clean.kt_no = clean.kt_no.trim();
     const _avto = /^[A-Z]+-\d{6}-\d+$/.test(clean.kt_no || '');
     for (let attempt = 0; attempt < (_avto ? 5 : 1); attempt++) {
       if (attempt > 0) clean.kt_no = Utils.generateKtNo(clean.muassasa || '');
@@ -665,7 +748,7 @@ const DB = {
       const isKtDup = error.code === '23505' || error.message?.includes('kt_no');
       if (!isKtDup) throw error;
     }
-    throw new Error(`"${clean.kt_no}" raqami bu muassasada allaqachon mavjud — boshqa raqam kiriting`);
+    throw DB._ktBandXato(clean.kt_no, clean.qabul_vaqt);
   },
 
   // Ro'yxat uchun faqat kerakli ustunlar (select * emas)
@@ -807,6 +890,7 @@ const DB = {
     //   - AVTOMATIK raqam bo'lsa  → yangisini o'ylab topamiz (5 urinish)
     //   - QO'LDA yozilgan raqam bo'lsa → jimgina almashtirmaymiz, xato ko'rsatamiz
     //     (aks holda kasallik tarixi qog'ozidagi raqam bilan reyestr bog'lanmay qoladi)
+    if (typeof clean.kt_no === 'string') clean.kt_no = clean.kt_no.trim();
     const _avto = /^[A-Z]+-\d{6}-\d+$/.test(clean.kt_no || '');
     for (let attempt = 0; attempt < (_avto ? 5 : 1); attempt++) {
       if (attempt > 0) clean.kt_no = Utils.generateKtNo(clean.muassasa || '');
@@ -820,7 +904,7 @@ const DB = {
       const isKtDup = error.code === '23505' || error.message?.includes('kt_no');
       if (!isKtDup) throw error;
     }
-    throw new Error(`"${clean.kt_no}" raqami bu muassasada allaqachon mavjud — boshqa raqam kiriting`);
+    throw DB._ktBandXato(clean.kt_no, clean.qabul_vaqt);
   },
 
   _LIST_COLS_INS: 'id,kt_no,fio,tugilgan_sana,tugilgan_yil,jins,viloyat,muassasa,qabul_vaqt,status,insult_turi,muolaja_turi,nihss_qabul,otkazilgan_muassasa,created_at',
@@ -960,13 +1044,16 @@ const DB = {
   // funksiya orqali bajariladi. U faqat status va otkazilgan_muassasa ni
   // yangilaydi hamda chiqarish varaqasini yozadi.
   // RPC hali o'rnatilmagan bo'lsa — eski yo'l bilan ishlaydi (admin/super_admin uchun).
-  async bemorChiqarish(turi, kt_no, status, otkazilganMuassasa, chiqarish) {
+  // qabulId — aynan qaysi qabul ekanini bildiradi: raqam har yili qaytadan boshlanadi,
+  // shu sabab faqat raqam bo'yicha bemor noaniq bo'lishi mumkin.
+  async bemorChiqarish(turi, kt_no, status, otkazilganMuassasa, chiqarish, qabulId) {
     const { data, error } = await getSupabase().rpc('bemor_chiqarish', {
       p_turi: turi,
       p_kt_no: kt_no,
       p_status: status,
       p_otkazilgan_muassasa: otkazilganMuassasa || null,
-      p_chiqarish: chiqarish || null
+      p_chiqarish: chiqarish || null,
+      p_qabul_id: qabulId || null
     });
     if (!error) return data;
     // Funksiya bazada yo'q — eski yo'lga qaytamiz

@@ -124,14 +124,8 @@ const Router = {
       // Eskirgan navigatsiya: foydalanuvchi sahifa yuklanib bo'lishini kutmasdan
       // boshqasiga o'tgan bo'lsa, eski sahifaning xatosi yangisini yiqitmasin.
       if (Router._current !== route) return;
-      // Sessiya muddati tugagan / JWT xatosi — login sahifasiga yo'naltiramiz
-      const m = (err.message || '') + ' ' + (err.code || '');
-      if (/jwt|token|401|not authenticated|session|expired|refresh/i.test(m)) {
-        try { await Auth.signOut(); } catch(e){}
-        showToast(t('auth.sessionExpired'), 'warning', 5000);
-        Router.go('login');
-        return;
-      }
+      // Sessiya muddati tugagan (401, 42501, JWT xatosi) — kirish sahifasiga yo'naltiramiz
+      if (await Auth.handleAuthError(err)) return;
       const safeMessage = window.I18n ? I18n.friendlyError(err) : 'Xatolik yuz berdi. Qayta urinib ko\'ring.';
       app.innerHTML = `<div class="flex items-center justify-center min-h-screen">
         <div class="text-center p-8 max-w-2xl">

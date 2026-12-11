@@ -281,13 +281,16 @@ const DashboardPage = {
 
     } catch (err) {
       if (seq !== DashboardPage._loadSeq) return;
+      // Sessiya tugagan bo'lsa "Qayta urinish" emas, kirish sahifasi
+      if (await Auth.handleAuthError(err)) return;
       const inner = document.getElementById('dashboard-inner');
       if (inner) {
+        const safeMessage = window.I18n ? I18n.friendlyError(err) : t('dashboard.loadError');
         inner.innerHTML = `
           <div class="card p-12 text-center max-w-lg mx-auto mt-10">
             <div class="w-20 h-20 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">${icon('alert-triangle', 40)}</div>
             <h3 class="text-xl font-bold text-gray-900 mb-2">${t('dashboard.loadError')}</h3>
-            <p class="text-gray-500 text-sm mb-6">${err.message}</p>
+            <p class="text-gray-500 text-sm mb-6">${esc(safeMessage)}</p>
             <button class="btn btn-primary" onclick="DashboardPage.loadData()">${t('dashboard.retry')}</button>
           </div>`;
           initIcons();

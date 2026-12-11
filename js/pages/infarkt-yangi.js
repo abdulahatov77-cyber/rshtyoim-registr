@@ -44,7 +44,7 @@ const InfarktYangiPage = {
     const p = Router._params || {};
     InfarktYangiPage._manba = null;
     if (!p.qabul_kt || p.qabul_turi !== 'infarkt') return null;
-    const src = await DB.yuborilganBemor(p.qabul_kt, 'infarkt').catch(() => null);
+    const src = await DB.yuborilganBemor(p.qabul_kt, 'infarkt', p.qabul_id).catch(() => null);
     if (!src) return null;
     const d = InfarktYangiPage._data;
     // Faqat shaxsiy ma'lumotlar
@@ -195,6 +195,29 @@ const InfarktYangiPage = {
     return Object.values(APP_CONFIG.MUASSASALAR).flat().sort();
   },
 
+  // Kasallik tarixi raqami shu muassasada shu yilda band bo'lsa, saqlashdan oldin
+  // ogohlantiradi va mavjud yozuvni ochish imkonini beradi.
+  async checkKt() {
+    const warn = document.getElementById('kt-dup-warn');
+    const el = document.getElementById('kt_no');
+    if (!warn || !el) return;
+    const raqam = el.value.trim();
+    if (el.value !== raqam) el.value = raqam;
+    const d = InfarktYangiPage._data;
+    const muassasa = document.getElementById('muassasa')?.value || d.muassasa;
+    const sana = document.getElementById('qabul_sana')?.value || d.qabul_vaqt;
+    if (!raqam || !muassasa || muassasa === 'Boshqa') { warn.innerHTML = ''; return; }
+    const band = await DB.ktBandmi('infarkt', raqam, muassasa, sana);
+    if (el.value.trim() !== raqam) return;   // tekshiruv davomida raqam o'zgardi
+    if (!band) { warn.innerHTML = ''; return; }
+    warn.innerHTML = `
+      <div class="mt-2 p-3 bg-red-50 border border-red-300 rounded-xl text-sm text-red-800">
+        ${esc(t('registry.ktTaken', { kt: raqam, year: DB._qabulYili(sana) || '' }))}
+        <button type="button" class="underline font-semibold ml-1" data-id="${esc(band.id)}" data-kt="${esc(band.kt_no)}"
+          onclick="Router.go('bemor-karta', { kt_no: this.dataset.kt, type: 'infarkt', id: this.dataset.id })">${esc(t('registry.openExisting'))}</button>
+      </div>`;
+  },
+
   _dupTimer: null,
   async checkDuplicate(fio) {
     clearTimeout(this._dupTimer);
@@ -267,7 +290,7 @@ const InfarktYangiPage = {
         <div class="col-span-1 sm:col-span-2" id="boshqa-muassasa-div" style="display:${d.muassasa==='Boshqa'?'block':'none'}">
           ${this.field('boshqa_muassasa','Boshqa muassasa nomi',`<input id="boshqa_muassasa" class="form-input" value="${d.boshqa_muassasa||''}" placeholder="${t('institution.enterName')}"/>`,true)}
         </div>
-        ${this.field('kt_no','Kasallik tarixi №',`<input id="kt_no" class="form-input font-mono bg-gray-50" value="${d.kt_no||''}"/>`,true,'Avtomatik yaratiladi')}
+        ${this.field('kt_no','Kasallik tarixi №',`<input id="kt_no" class="form-input font-mono bg-gray-50" value="${esc(d.kt_no||'')}" onblur="InfarktYangiPage.checkKt()"/><div id="kt-dup-warn" role="alert"></div>`,true,'Avtomatik yaratiladi')}
         ${this.field('qabul_vaqt','Bemor qabul qilingan sana va vaqt',`<div class="flex gap-2">
             <input id="qabul_sana" type="date" class="form-input" max="${new Date(Date.now()+5*3600000).toISOString().slice(0,10)}" value="${d.qabul_vaqt?.slice(0,10)||''}" onchange="InfarktYangiPage.onQabulVaqtChange()"/>
             <input id="qabul_soat" type="time" class="form-input" value="${d.qabul_vaqt?.slice(11,16)||''}" onchange="InfarktYangiPage.onQabulVaqtChange()"/>
@@ -1422,6 +1445,7 @@ const InfarktYangiPage = {
       setTimeout(() => Router.go('dashboard'), 1500);
     } catch(err) {
       showToast(err.message, 'error');
+      if (err.code === 'KT_TAKEN') InfarktYangiPage.checkKt();
       setLoading(btn, false);
       InfarktYangiPage._saving = false;
     }

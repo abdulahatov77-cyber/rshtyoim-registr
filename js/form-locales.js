@@ -1301,6 +1301,8 @@
     ,['dashboard.population18','18+ aholi: {count}','Население 18+: {count}','Population 18+: {count}','18+ xalıq: {count}']
     ,['dashboard.unknown',"Noma'lum",'Неизвестно','Unknown','Belgisiz']
     ,['dashboard.error','Xatolik','Ошибка','Error','Qátelik']
+    ,['registry.ktTaken','❌ {kt} raqami bu muassasada {year}-yilda allaqachon band. Boshqa raqam kiriting.','❌ Номер {kt} в этом учреждении в {year} году уже занят. Введите другой номер.','❌ Number {kt} is already used at this facility in {year}. Enter another number.','❌ {kt} nomeri bul mákemede {year}-jılı bánt. Basqa nomer kirgiziń.']
+    ,['registry.openExisting','Mavjud yozuvni ochish','Открыть существующую запись','Open the existing record','Bar jazıwdı ashıw']
   ];
   for (const [key, uz, ru, en, kk] of rows) {
     catalog.uz[key] = uz; catalog.ru[key] = ru; catalog.en[key] = en; catalog.kk[key] = kk;
