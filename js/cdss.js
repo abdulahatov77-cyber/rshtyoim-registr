@@ -11,7 +11,10 @@
 (function (global) {
   'use strict';
 
-  var VERSIYA = '1.7.0';
+  var VERSIYA = '1.7.1';
+
+  /* Intubatsiya chegarasi (foydalanuvchi tasdig'i, 11.12.2026): GCS ≤ 9 */
+  var INTUB_GCS = 9;
 
   /* ---------- 1. Og'irlik darajalari ---------- */
   var B = {
@@ -193,7 +196,7 @@
      NIHSS — o'choqli defitsit. Ularning MOS KELMASLIGI klinik ma'lumot beradi. */
   function gcsNihss(gcs, nihss, r, ishemik, gemorragik) {
     if (gcs === null || nihss === null) return;
-    var faqatIntub = ishemik && gcs <= 8 && nihss >= 20;
+    var faqatIntub = ishemik && gcs <= INTUB_GCS && nihss >= 20;
 
     // 1) Ichki ziddiyat: koma NIHSS ning ong punktlari orqali avtomatik ball beradi
     //    (1a=3, 1b=2, 1c=2) — ya'ni GCS ≤8 da NIHSS <7 bo'lishi mumkin emas.
@@ -307,16 +310,16 @@
     gcsNihss(gcs, nihss, r, ishemik, gemorragik);
 
     /* --- Ong chuqur buzilgan: nafas yo'llari -> KEYIN vizualizatsiya --- */
-    var chuqurOng = gcs !== null && gcs <= 8;
-    // Kelishilgan qoida: ishemik insultda GCS ≤8 va NIHSS ≥20 BIRGA bo'lsa
+    var chuqurOng = gcs !== null && gcs <= INTUB_GCS;
+    // Kelishilgan qoida: ishemik insultda GCS ≤9 va NIHSS ≥20 BIRGA bo'lsa
     // faqat intubatsiya tavsiya etiladi — angiografiya, tromboliz va
     // trombektomiya tavsiyalari chiqmaydi. NIHSS ≥20 yolg'iz o'zi
-    // (GCS ≥9 bo'lsa) angiografiyani to'xtatmaydi.
-    var faqatIntubatsiya = ishemik && gcs !== null && gcs <= 8 && nihss !== null && nihss >= 20;
+    // (GCS ≥10 bo'lsa) angiografiyani to'xtatmaydi.
+    var faqatIntubatsiya = ishemik && gcs !== null && gcs <= INTUB_GCS && nihss !== null && nihss >= 20;
     if (faqatIntubatsiya) r.kodlar.push('FAQAT_INTUBATSIYA');
     if (chuqurOng) {
       r.kodlar.push('INTUBATSIYA');
-      r.tavsiya.push({ matn: 'Endotraxeal intubatsiya — GCS ≤8, nafas yo\'llari himoyalanmagan', muhim: true });
+      r.tavsiya.push({ matn: 'Endotraxeal intubatsiya — GCS ≤9, nafas yo\'llari himoyalanmagan', muhim: true });
       if ((ishemik || !turi) && !faqatIntubatsiya) {
         r.kodlar.push('BAZILYAR_SHUBHA');
         r.xulosa.push('Chuqur ong buzilishi ishemik insultda bazilyar arteriya okklyuziyasidan shubhalanishga asos beradi.');
@@ -416,7 +419,7 @@
     }
 
     /* --- Kuzatuv darajasi --- */
-    var icu = (gcs !== null && gcs <= 8) || (nihss !== null && nihss >= 16)
+    var icu = (gcs !== null && gcs <= INTUB_GCS) || (nihss !== null && nihss >= 16)
               || gemorragik || r.kodlar.indexOf('TLT_MOS') > -1
               || r.kodlar.indexOf('TROMBEKTOMIYA_MOS') > -1;
     r.tavsiya.push({ matn: icu ? 'Reanimatsiya / insult blokida kuzatuv (ICU)'
@@ -442,7 +445,7 @@
     return r;
   }
 
-  var FAQAT_INTUB_SABAB = 'GCS ≤8 va NIHSS ≥20 — faqat intubatsiya tavsiya etiladi';
+  var FAQAT_INTUB_SABAB = 'GCS ≤9 va NIHSS ≥20 — faqat intubatsiya tavsiya etiladi';
 
   function chuqurOngOldindan(d) { return !!d.sedatsiya || !!d.intubatsiya; }
 

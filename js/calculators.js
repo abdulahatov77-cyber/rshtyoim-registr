@@ -456,7 +456,7 @@ const Calculators = {
   gcsTavsiya(total) {
     const g = parseInt(total);
     if (isNaN(g) || g < 3 || g > 15) return null;
-    if (g <= 8) return {
+    if (g <= 9) return {
       daraja: "Og'ir (chuqur ong buzilishi)",
       matn: "Nafas yo'llari himoyalanmagan — <b>intubatsiya va sun'iy nafas olish apparatiga ulash</b> tavsiya etiladi. Bemorni reanimatsiya bo'limiga o'tkazing.",
       rang: '#b91c1c', fon: '#fef2f2', chegara: '#fecaca', belgi: '🔴'
@@ -482,10 +482,10 @@ const Calculators = {
     const gem = /gemorragik/i.test(insultTuri || '');
     const g = parseInt(gcsBall);
 
-    // Kelishilgan qoida: ishemik insultda GCS ≤ 8 va NIHSS ≥ 20 BIRGA bo'lsa
+    // Kelishilgan qoida: ishemik insultda GCS ≤ 9 va NIHSS ≥ 20 BIRGA bo'lsa
     // angiografiya va reperfuziya tavsiya etilmaydi, faqat intubatsiya.
-    // GCS ≥ 9 bo'lsa NIHSS ≥ 20 da odatdagi tavsiya (angiografiya) chiqadi.
-    if (/ishemik/i.test(insultTuri || '') && n >= 20 && !isNaN(g) && g <= 8) return {
+    // GCS ≥ 10 bo'lsa NIHSS ≥ 20 da odatdagi tavsiya (angiografiya) chiqadi.
+    if (/ishemik/i.test(insultTuri || '') && n >= 20 && !isNaN(g) && g <= 9) return {
       daraja: "Juda og'ir",
       matn: "Juda og'ir ishemik insult. <b>Reanimatsiya sharoitida intensiv kuzatuv</b>, nafas yo'llarini himoyalash birinchi darajali vazifa.",
       rang: '#b91c1c', fon: '#fef2f2', chegara: '#fecaca', belgi: '🔴'
@@ -664,7 +664,7 @@ const Calculators = {
       input.classList.add('bg-green-100', 'border-green-500', 'text-green-800');
       setTimeout(() => input.classList.remove('bg-green-100', 'border-green-500', 'text-green-800'), 1000);
 
-      // Klinik tavsiyani ko'rsatamiz (GCS ≤ 8 — intubatsiya va h.k.)
+      // Klinik tavsiyani ko'rsatamiz (GCS ≤ 9 — intubatsiya va h.k.)
       this.tavsiyaniYangilash(id, total);
     }
     this.closeModal();
