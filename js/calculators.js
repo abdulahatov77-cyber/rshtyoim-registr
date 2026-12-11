@@ -456,7 +456,7 @@ const Calculators = {
   gcsTavsiya(total) {
     const g = parseInt(total);
     if (isNaN(g) || g < 3 || g > 15) return null;
-    if (g <= 9) return {
+    if (g <= 8) return {
       daraja: "Og'ir (chuqur ong buzilishi)",
       matn: "Nafas yo'llari himoyalanmagan — <b>intubatsiya va sun'iy nafas olish apparatiga ulash</b> tavsiya etiladi. Bemorni reanimatsiya bo'limiga o'tkazing.",
       rang: '#b91c1c', fon: '#fef2f2', chegara: '#fecaca', belgi: '🔴'
@@ -476,14 +476,16 @@ const Calculators = {
   // NIHSS — insult og'irligi bo'yicha.
   // MUHIM: gemorragik insultda TLT/endovaskulyar muolaja umuman ko'rib chiqilmaydi —
   // shuning uchun tavsiyada bu muolajalar tilga ham olinmaydi.
-  nihssTavsiya(total, insultTuri) {
+  nihssTavsiya(total, insultTuri, gcsBall) {
     const n = parseInt(total);
     if (isNaN(n) || n < 0 || n > 42) return null;
     const gem = /gemorragik/i.test(insultTuri || '');
+    const g = parseInt(gcsBall);
 
-    // QOIDA: ishemik insultda NIHSS ≥ 20 bo'lsa angiografiya (KTA / MSKT
-    // angiografiya) umuman tavsiya etilmaydi — GCS qanday bo'lishidan qat'i nazar.
-    if (/ishemik/i.test(insultTuri || '') && n >= 20) return {
+    // Kelishilgan qoida: ishemik insultda GCS ≤ 8 va NIHSS ≥ 20 BIRGA bo'lsa
+    // angiografiya va reperfuziya tavsiya etilmaydi, faqat intubatsiya.
+    // GCS ≥ 9 bo'lsa NIHSS ≥ 20 da odatdagi tavsiya (angiografiya) chiqadi.
+    if (/ishemik/i.test(insultTuri || '') && n >= 20 && !isNaN(g) && g <= 8) return {
       daraja: "Juda og'ir",
       matn: "Juda og'ir ishemik insult. <b>Reanimatsiya sharoitida intensiv kuzatuv</b>, nafas yo'llarini himoyalash birinchi darajali vazifa.",
       rang: '#b91c1c', fon: '#fef2f2', chegara: '#fecaca', belgi: '🔴'
@@ -583,6 +585,21 @@ const Calculators = {
         || '';
   },
 
+  _joriyGcs() {
+    const el = document.getElementById('gcs_bali');
+    if (el && el.value !== '') return el.value;
+    if (typeof InsultYangiPage !== 'undefined' && InsultYangiPage._data && InsultYangiPage._data.gcs_bali) return InsultYangiPage._data.gcs_bali;
+    if (typeof BemorKartaPage !== 'undefined' && BemorKartaPage._patient) return BemorKartaPage._patient.gcs_bali;
+    return null;
+  },
+
+  _joriyNihss() {
+    const el = document.getElementById('nihss_qabul');
+    if (el && el.value !== '') return el.value;
+    if (typeof InsultYangiPage !== 'undefined' && InsultYangiPage._data) return InsultYangiPage._data.nihss_qabul;
+    return null;
+  },
+
   // Tavsiya blokining HTML ko'rinishi
   tavsiyaHtml(t, ball, nomi) {
     if (!t) return '';
@@ -614,7 +631,14 @@ const Calculators = {
     if (!box) return;
     box.innerHTML = isGcs
       ? this.tavsiyaHtml(this.gcsTavsiya(total), total, 'Glazgo (GCS)')
-      : this.tavsiyaHtml(this.nihssTavsiya(total, this._joriyInsultTuri()), total, 'NIHSS');
+      : this.tavsiyaHtml(this.nihssTavsiya(total, this._joriyInsultTuri(), this._joriyGcs()), total, 'NIHSS');
+    // GCS o'zgarsa NIHSS tavsiyasi ham qayta hisoblanadi (qoida ikkalasiga bog'liq)
+    if (isGcs) {
+      const nBox = document.getElementById('nihss-tavsiya');
+      const nVal = this._joriyNihss();
+      if (nBox && nVal !== '' && nVal != null)
+        nBox.innerHTML = this.tavsiyaHtml(this.nihssTavsiya(nVal, this._joriyInsultTuri(), total), nVal, 'NIHSS');
+    }
     if (typeof InsultYangiPage !== 'undefined' && InsultYangiPage.cdssYangilash) InsultYangiPage.cdssYangilash();
   },
 
@@ -640,7 +664,7 @@ const Calculators = {
       input.classList.add('bg-green-100', 'border-green-500', 'text-green-800');
       setTimeout(() => input.classList.remove('bg-green-100', 'border-green-500', 'text-green-800'), 1000);
 
-      // Klinik tavsiyani ko'rsatamiz (GCS ≤ 9 — intubatsiya va h.k.)
+      // Klinik tavsiyani ko'rsatamiz (GCS ≤ 8 — intubatsiya va h.k.)
       this.tavsiyaniYangilash(id, total);
     }
     this.closeModal();

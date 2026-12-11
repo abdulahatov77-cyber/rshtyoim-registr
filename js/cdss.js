@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSIYA = '1.6.0';
+  var VERSIYA = '1.7.0';
 
   /* ---------- 1. Og'irlik darajalari ---------- */
   var B = {
@@ -192,8 +192,8 @@
      Ikki shkala har xil narsani o'lchaydi: GCS — ong va nafas yo'llari,
      NIHSS — o'choqli defitsit. Ularning MOS KELMASLIGI klinik ma'lumot beradi. */
   function gcsNihss(gcs, nihss, r, ishemik, gemorragik) {
-    var faqatIntub = ishemik && nihss !== null && nihss >= 20;
     if (gcs === null || nihss === null) return;
+    var faqatIntub = ishemik && gcs <= 8 && nihss >= 20;
 
     // 1) Ichki ziddiyat: koma NIHSS ning ong punktlari orqali avtomatik ball beradi
     //    (1a=3, 1b=2, 1c=2) — ya'ni GCS ≤8 da NIHSS <7 bo'lishi mumkin emas.
@@ -307,10 +307,13 @@
     gcsNihss(gcs, nihss, r, ishemik, gemorragik);
 
     /* --- Ong chuqur buzilgan: nafas yo'llari -> KEYIN vizualizatsiya --- */
-    var chuqurOng = gcs !== null && gcs <= 9;
-    // Ishemik insultda NIHSS ≥20 bo'lsa angiografiya umuman tavsiya etilmaydi —
-    // GCS qanday bo'lishidan qat'i nazar.
-    var faqatIntubatsiya = ishemik && nihss !== null && nihss >= 20;
+    var chuqurOng = gcs !== null && gcs <= 8;
+    // Kelishilgan qoida: ishemik insultda GCS ≤8 va NIHSS ≥20 BIRGA bo'lsa
+    // faqat intubatsiya tavsiya etiladi — angiografiya, tromboliz va
+    // trombektomiya tavsiyalari chiqmaydi. NIHSS ≥20 yolg'iz o'zi
+    // (GCS ≥9 bo'lsa) angiografiyani to'xtatmaydi.
+    var faqatIntubatsiya = ishemik && gcs !== null && gcs <= 8 && nihss !== null && nihss >= 20;
+    if (faqatIntubatsiya) r.kodlar.push('FAQAT_INTUBATSIYA');
     if (chuqurOng) {
       r.kodlar.push('INTUBATSIYA');
       r.tavsiya.push({ matn: 'Endotraxeal intubatsiya — GCS ≤8, nafas yo\'llari himoyalanmagan', muhim: true });
@@ -339,9 +342,13 @@
     /* --- Ishemik insult --- */
     if (ishemik) {
       var t = tltBaho(d, dq, nihss, mskt);
+      if (faqatIntubatsiya) { t.mos = false; t.tosiq = [FAQAT_INTUB_SABAB]; t.ogohlantirish = null; }
       r.tlt = t;
       if (t.ogohlantirish) r.ogohlantirish.push(t.ogohlantirish);
-      if (t.mos) {
+      if (faqatIntubatsiya) {
+        r.kodlar.push('TLT_MOS_EMAS');
+        r.tosiq.tlt = t.tosiq;
+      } else if (t.mos) {
         r.kodlar.push('TLT_MOS');
         r.tavsiya.push({ matn: 'IV tromboliz (alteplaza/tenekteplaza) — eshikdan 60 daqiqa ichida', muhim: true });
         r.sabab.tlt = t.sabab;
@@ -351,6 +358,7 @@
       }
 
       var tr = trombektomiyaBaho(d, dq, nihss, aspects, mskt);
+      if (faqatIntubatsiya) { tr.mos = false; tr.tosiq = [FAQAT_INTUB_SABAB]; }
       r.trombektomiya = tr;
       if (tr.mos) {
         r.kodlar.push('TROMBEKTOMIYA_MOS');
@@ -376,10 +384,10 @@
         r.kodlar.push('KTA_KERAK');
       }
       if (chuqurOng && !d.kta && !faqatIntubatsiya) r.kodlar.push('KTA_SHOSHILINCH');
-      if (aspects === null && (lvoEhtimol || d.lvo)) {
+      if (aspects === null && (lvoEhtimol || d.lvo) && !faqatIntubatsiya) {
         r.ogohlantirish.push('ASPECTS balli kiritilmagan — trombektomiyaga nomzodlikni aniqlash mumkin emas.');
       }
-      if (!t.mos && !tr.mos && mskt) {
+      if (!t.mos && !tr.mos && mskt && !faqatIntubatsiya) {
         r.tavsiya.push({ matn: 'Konservativ davolash: antitrombotik terapiya, ikkilamchi profilaktika', muhim: false });
         r.kodlar.push('KONSERVATIV');
       }
@@ -408,7 +416,7 @@
     }
 
     /* --- Kuzatuv darajasi --- */
-    var icu = (gcs !== null && gcs <= 9) || (nihss !== null && nihss >= 16)
+    var icu = (gcs !== null && gcs <= 8) || (nihss !== null && nihss >= 16)
               || gemorragik || r.kodlar.indexOf('TLT_MOS') > -1
               || r.kodlar.indexOf('TROMBEKTOMIYA_MOS') > -1;
     r.tavsiya.push({ matn: icu ? 'Reanimatsiya / insult blokida kuzatuv (ICU)'
@@ -433,6 +441,8 @@
     }
     return r;
   }
+
+  var FAQAT_INTUB_SABAB = 'GCS ≤8 va NIHSS ≥20 — faqat intubatsiya tavsiya etiladi';
 
   function chuqurOngOldindan(d) { return !!d.sedatsiya || !!d.intubatsiya; }
 

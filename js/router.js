@@ -22,8 +22,8 @@ const PageLoader = {
   _deps: {
     treatmentFlow: () => AssetLoader.script('js/treatment-flow.js?v=20261005-route'),
     pd: () => AssetLoader.script('js/pd-mask.js?v=20260924-i18n-r1'),
-    cdss: () => AssetLoader.script('js/cdss.js?v=20261004-gcs9'),
-    calculators: () => AssetLoader.script('js/calculators.js?v=20261004-gcs9'),
+    cdss: () => AssetLoader.script('js/cdss.js?v=20261211-gcs8'),
+    calculators: () => AssetLoader.script('js/calculators.js?v=20261211-gcs8'),
     agePyramid: () => AssetLoader.script('js/agePyramid.js?v=20261005-karta'),
     charts: () => AssetLoader.charts()
   },

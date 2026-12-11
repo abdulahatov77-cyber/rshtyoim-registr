@@ -451,7 +451,7 @@ const BemorKartaPage = {
                 ? `<span style="background:#dcfce7;color:#166534;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:4px;white-space:nowrap">✓ ${t('imaging.confirmed')}</span>`
                 : `<span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:4px;white-space:nowrap">! ${t('imaging.unconfirmed')}</span>`) : ''}` : null)}
               ${row('NIHSS (qabul)', p.nihss_qabul!=null ? p.nihss_qabul+' ball' : null)}
-              ${p.nihss_qabul!=null ? Calculators.tavsiyaHtml(Calculators.nihssTavsiya(p.nihss_qabul, p.insult_turi), p.nihss_qabul, 'NIHSS') : ''}
+              ${p.nihss_qabul!=null ? Calculators.tavsiyaHtml(Calculators.nihssTavsiya(p.nihss_qabul, p.insult_turi, p.gcs_bali), p.nihss_qabul, 'NIHSS') : ''}
               ${row('GCS (Glazgo)', p.gcs_bali!=null ? p.gcs_bali+' ball' : null)}
               ${p.gcs_bali!=null ? Calculators.tavsiyaHtml(Calculators.gcsTavsiya(p.gcs_bali), p.gcs_bali, 'Glazgo (GCS)') : ''}
               ${row('Puls', p.puls || null)}
