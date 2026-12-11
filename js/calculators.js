@@ -447,6 +447,7 @@ const Calculators = {
     }
     const resultBox = document.getElementById('grace-result-box');
     if (resultBox) resultBox.innerHTML = this.graceResultBadgeHtml(total);
+    if (typeof InfarktYangiPage !== 'undefined' && InfarktYangiPage.cdssYangilash) InfarktYangiPage.cdssYangilash();
     this.closeModal();
   },
 

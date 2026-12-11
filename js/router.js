@@ -4,7 +4,7 @@ const PageLoader = {
   _pending: new Map(),
   _pages: {
     dashboard:            { src: 'js/pages/dashboard.js?v=20261006-karta2', deps: ['pd', 'agePyramid', 'charts', 'treatmentFlow'] },
-    'infarkt-yangi':      { src: 'js/pages/infarkt-yangi.js?v=20261005-kichik', deps: ['calculators'] },
+    'infarkt-yangi':      { src: 'js/pages/infarkt-yangi.js?v=20261211-cdss', deps: ['calculators', 'cdss'] },
     'insult-yangi':       { src: 'js/pages/insult-yangi.js?v=20261006-varaqa', deps: ['calculators', 'cdss'] },
     'infarkt-reyestri':   { src: 'js/pages/infarkt-reyestri.js?v=20260926-i18n-r69' },
     'insult-reyestri':    { src: 'js/pages/insult-reyestri.js?v=20260926-i18n-r72' },
@@ -22,8 +22,8 @@ const PageLoader = {
   _deps: {
     treatmentFlow: () => AssetLoader.script('js/treatment-flow.js?v=20261005-route'),
     pd: () => AssetLoader.script('js/pd-mask.js?v=20260924-i18n-r1'),
-    cdss: () => AssetLoader.script('js/cdss.js?v=20261211-gcs9b'),
-    calculators: () => AssetLoader.script('js/calculators.js?v=20261211-gcs9b'),
+    cdss: () => AssetLoader.script('js/cdss.js?v=20261211-infarkt1'),
+    calculators: () => AssetLoader.script('js/calculators.js?v=20261211-infarkt1'),
     agePyramid: () => AssetLoader.script('js/agePyramid.js?v=20261005-karta'),
     charts: () => AssetLoader.charts()
   },

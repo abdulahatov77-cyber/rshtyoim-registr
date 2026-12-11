@@ -119,6 +119,8 @@ const InfarktYangiPage = {
       </div>
     `;
     initIcons();
+    InfarktYangiPage._cdssTinglovchi();
+    InfarktYangiPage.cdssYangilash();
   },
 
   field(id, label, inputHtml, required = false, hint = '') {
@@ -555,7 +557,99 @@ const InfarktYangiPage = {
         ${this.field('xavf_omillari','Xavf omillari (bir nechta tanlash mumkin)',
           this.checkboxGroup('xavf_omillari', APP_CONFIG.XAVF_OMILLAR_INFARKT, d.xavf_omillari||[]))}
       </div>
+
+      <!-- Klinik qaror yordamchisi bloki (cdss.js) -->
+      <div id="cdss-baholash"></div>
     `;
+  },
+
+  // Forma xavf omillari -> klinik qaror yordamchisi kalitlari (ikkilamchi profilaktika uchun)
+  _CDSS_XAVF: {
+    'Arterial gipertenziya': 'gipertoniya',
+    'Qandli diabet': 'diabet',
+    'Chekish': 'chekish',
+    'Dislipidemiya': 'dislipidemiya',
+    'Semizlik (BMI ≥30)': 'semizlik',
+    'Oilaviy YIK': 'oila_anamnez',
+    "Oldin o'tkazilgan MI": 'yurak_ish',
+    'Insult/TIA anamnezi': 'oldingi_insult',
+    'Spirtli ichimlik': 'alkogol'
+  },
+
+  // Klinik qaror yordamchisi blokini qayta hisoblash (faqat 3-bo'limda chiziladi).
+  // Qiymatlar avval formadagi maydonlardan, bo'lmasa _data dan o'qiladi;
+  // bo'sh maydon null bo'lib uzatiladi (modul o'zi ogohlantirish chiqaradi).
+  cdssYangilash() {
+    const box = document.getElementById('cdss-baholash');
+    if (!box) return;
+    if (typeof CDSS === 'undefined' || typeof CDSSUI === 'undefined') return;
+    const d = InfarktYangiPage._data || {};
+    const qiymat = id => { const el = document.getElementById(id); return el ? el.value : (d[id] || ''); };
+
+    const turi = qiymat('infarkt_turi');
+    const killip = qiymat('killip');
+    if (!turi && !killip) { box.innerHTML = ''; return; }
+
+    const sysEl = document.getElementById('qon_sistolik');
+    const sys = sysEl ? sysEl.value : String(d.qon_bosimi || '').split('/')[0];
+    const ekgEl = document.querySelector('input[name="ekg_natija"]:checked');
+    const ekg = ekgEl ? [ekgEl.value] : [].concat(d.ekg_natija || []);
+    const xavfEls = document.querySelectorAll('input[name="xavf_omillari"]:checked');
+    const xavf = (xavfEls.length ? Array.from(xavfEls).map(e => e.value) : [].concat(d.xavf_omillari || []))
+      .map(x => InfarktYangiPage._CDSS_XAVF[x]).filter(Boolean);
+
+    // Vaqtlar Toshkent vaqti (+05:00) bilan solishtiriladi
+    const tosh = v => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '') ? v + ':00+05:00' : (v || null);
+    const ekgSana = document.getElementById('ekg_sana')?.value;
+    const ekgSoat = document.getElementById('ekg_soat')?.value;
+    const ekgVaqt = (ekgSana && ekgSoat) ? `${ekgSana}T${ekgSoat}:00+05:00` : (d.ekg_vaqti_ts || null);
+    const soatRaw = parseInt(document.getElementById('simptom_soat_raw')?.value || d._simptom_soat_raw);
+    const graceRaw = qiymat('grace_bali');
+
+    const imk = InfarktYangiPage._cdssImkoniyat();
+    CDSSUI.baholash(box, CDSS.infarkt({
+      infarkt_turi: turi || null,
+      ekg_natija: ekg,
+      killip: killip || null,
+      grace: turi === "O'KS ST elevatsiyasiz (NSTEMI)" && graceRaw ? graceRaw : null,
+      sbp: sys || null,
+      puls: qiymat('puls') || null,
+      troponin_musbat: qiymat('troponin') === 'Yuqori',
+      boshlanish_daqiqa: (!isNaN(soatRaw) && soatRaw > 0) ? soatRaw * 60 : null,
+      qabul_vaqt: tosh(d.qabul_vaqt),
+      ekg_vaqti: ekgVaqt,
+      vazn: d.vazn || null,
+      xavf_omillari: xavf.length ? xavf : null,
+      muassasa_imkoniyat: imk
+    }));
+  },
+
+  // Muassasada angiografiya borligi (bazadan bir marta o'qiladi, keyin blok qayta chiziladi)
+  _cdssImkoniyat() {
+    const d = InfarktYangiPage._data || {};
+    const nomi = d.muassasa === 'Boshqa' ? (d.boshqa_muassasa || '') : (d.muassasa || '');
+    if (!nomi || typeof DB === 'undefined' || !DB.getMuassasaImkoniyat) return null;
+    const kesh = InfarktYangiPage._imkoniyatKesh;
+    if (kesh && kesh.nomi === nomi) {
+      return kesh.data && typeof kesh.data.angiografiya_bor === 'boolean'
+        ? { angiografiya: kesh.data.angiografiya_bor } : null;
+    }
+    InfarktYangiPage._imkoniyatKesh = { nomi, data: null };
+    DB.getMuassasaImkoniyat(nomi).then(data => {
+      if (InfarktYangiPage._imkoniyatKesh?.nomi !== nomi) return;
+      InfarktYangiPage._imkoniyatKesh = { nomi, data };
+      InfarktYangiPage.cdssYangilash();
+    });
+    return null;
+  },
+
+  _cdssTinglovchi() {
+    const body = document.getElementById('step-body');
+    if (!body || !document.getElementById('cdss-baholash')) return;
+    let taymer = null;
+    const qayta = () => { clearTimeout(taymer); taymer = setTimeout(() => InfarktYangiPage.cdssYangilash(), 250); };
+    body.addEventListener('change', qayta);
+    body.addEventListener('input', qayta);
   },
 
   // ============ 4-BO'LIM: Muolaja ============

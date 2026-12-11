@@ -120,7 +120,12 @@
     ['cdss.genericModerateStroke',"O'rtacha insult.",'Инсульт средней тяжести.','Moderate stroke.','Ortasha insult.'],
     ['cdss.genericSevereStroke',"Og'ir insult.",'Тяжёлый инсульт.','Severe stroke.','Awır insult.'],
     ['cdss.onlyIntubation','GCS ≤9 va NIHSS ≥20 — faqat intubatsiya tavsiya etiladi','GCS ≤9 и NIHSS ≥20 — рекомендуется только интубация','GCS ≤9 and NIHSS ≥20 — intubation only is recommended','GCS ≤9 hám NIHSS ≥20 — tek intubaciya usınıs etiledi'],
-    ['cdss.genericCriticalStroke','Kritik holat. Insult.','Критическое состояние. Инсульт.','Critical condition. Stroke.','Kritikalıq jaǵday. Insult.']
+    ['cdss.genericCriticalStroke','Kritik holat. Insult.','Критическое состояние. Инсульт.','Critical condition. Stroke.','Kritikalıq jaǵday. Insult.'],
+    ['cdss.amiAsStemi','Tashxis "O\'tkir miokard infarkti", EKGda ST ko\'tarilishi yoki yangi chap blokada bor — STEMI kabi baholandi.','Диагноз «Острый инфаркт миокарда», на ЭКГ подъём ST или новая блокада левой ножки — оценено как STEMI.','Diagnosis "acute myocardial infarction" with ST elevation or new left bundle branch block on ECG — assessed as STEMI.','Diagnoz "Miokardtıń ótkir infarktı", EKGda ST kóteriliwi yamasa jańa shep blokada bar — STEMI sıyaqlı bahalandı.'],
+    ['cdss.noCathLabTransfer','Bu muassasada angiografiya yo\'q: PCI markazigacha yetkazish 120 daqiqadan oshsa — qarshi ko\'rsatma bo\'lmasa eshikdan 30 daqiqa ichida tromboliz, keyin KAG uchun yo\'naltirish','В этом учреждении нет ангиографии: если доставка в центр ЧКВ займёт более 120 минут — при отсутствии противопоказаний тромболизис в течение 30 минут после поступления, затем направление на коронарографию','No angiography at this facility: if transfer to a PCI centre takes more than 120 minutes, give thrombolysis within 30 minutes of arrival unless contraindicated, then refer for coronary angiography','Bul mákemede angiografiya joq: PCI orayına jetkiziw 120 minuttan asıp ketse — qarsı kórsetpe bolmasa qabıllawdan keyin 30 minut ishinde trombolizis, keyin KAG ushın jiberiw'],
+    ['cdss.severeAmi',"Og'ir o'tkir miokard infarkti.",'Тяжёлый острый инфаркт миокарда.','Severe acute myocardial infarction.','Awır miokardtıń ótkir infarktı.'],
+    ['cdss.moderateAmi',"O'rtacha o'tkir miokard infarkti.",'Острый инфаркт миокарда средней тяжести.','Moderate acute myocardial infarction.','Ortasha miokardtıń ótkir infarktı.'],
+    ['cdss.criticalAmi',"Kritik o'tkir miokard infarkti.",'Критический острый инфаркт миокарда.','Critical acute myocardial infarction.','Kritikalıq miokardtıń ótkir infarktı.']
   ];
   for (const [key, uz, ru, en, kk] of rows) {
     catalog.uz[key] = uz; catalog.ru[key] = ru; catalog.en[key] = en; catalog.kk[key] = kk;

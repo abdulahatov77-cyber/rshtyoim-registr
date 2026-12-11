@@ -11,7 +11,7 @@
 (function (global) {
   'use strict';
 
-  var VERSIYA = '1.7.1';
+  var VERSIYA = '1.8.0';
 
   /* Intubatsiya chegarasi (foydalanuvchi tasdig'i, 11.12.2026): GCS ≤ 9 */
   var INTUB_GCS = 9;
@@ -559,12 +559,21 @@
   function infarkt(d) {
     d = d || {};
     var r = yangiNatija('infarkt');
+    // Tashxis formadagi to'liq nom bilan ham keladi: "O'KS ST elevatsiya bilan (STEMI)",
+    // "O'KS ST elevatsiyasiz (NSTEMI)", "O'tkir miokard infarkti (AMI)".
     var turi = String(d.infarkt_turi || '').toUpperCase();
-    var stemi = turi.indexOf('STEMI') === 0;           // "STEMI"
     var nstemi = turi.indexOf('NSTEMI') > -1;
+    var stemi = !nstemi && turi.indexOf('STEMI') > -1;
+    var ami = !stemi && !nstemi && turi.indexOf('AMI') > -1;
+    var ekg = [].concat(d.ekg_natija || []).join(' ').toLowerCase();
+    var stKotarilish = ekg.indexOf('st ko') > -1 || ekg.indexOf('lbbb') > -1 || ekg.indexOf('chap blokada') > -1;
+    if (ami && stKotarilish) {
+      stemi = true;
+      r.ogohlantirish.push(AMI_STEMI_IZOH);
+    }
     var dq = bor(d.boshlanish_daqiqa) ? n(d.boshlanish_daqiqa)
                                       : daqiqa(d.boshlanish_vaqt, d.qabul_vaqt);
-    var killip = n(d.killip), grace = n(d.grace), sbp = n(d.sbp);
+    var killip = killipSon(d.killip), grace = n(d.grace), sbp = n(d.sbp);
 
     if (dq !== null) r.ballar.push({ nom: 'Og\'riq boshlanishi', qiymat: soat(dq) + ' soat', izoh:
       dq <= 720 ? 'Reperfuziya oynasi ichida' : 'Oynadan tashqarida', band: dq <= 720 ? B.yengil : B.ogir });
@@ -585,7 +594,7 @@
              : stemi ? B.ogir
              : grace !== null && grace > 140 ? B.ogir
              : B.orta;
-    r.xulosa.push(r.daraja.matn + ' ' + (stemi ? 'STEMI' : nstemi ? 'NSTEMI' : 'o\'tkir koronar sindrom') + '.');
+    r.xulosa.push(r.daraja.matn + ' ' + (stemi ? 'STEMI' : nstemi ? 'NSTEMI' : ami ? 'o\'tkir miokard infarkti' : 'o\'tkir koronar sindrom') + '.');
 
     if (ekgDq === null && !bor(d.ekg_vaqti))
       r.tavsiya.push({ matn: 'EKG — eshikdan 10 daqiqa ichida', muhim: true });
@@ -601,6 +610,9 @@
         r.kodlar.push('PCI_MOS', 'STENT_MOS');
         r.tavsiya.push({ matn: 'Birlamchi PCI (KAG + stentlash) — eshikdan 60–90 daqiqa ichida', muhim: true });
         r.sabab.pci = ['STEMI', dq !== null ? soat(dq) + ' soat' : '', transport !== null ? 'transport ' + transport + ' daqiqa' : ''].filter(Boolean);
+        var imk = d.muassasa_imkoniyat;
+        if (transport === null && imk && imk.angiografiya === false)
+          r.tavsiya.push({ matn: TRANSPORT_120_TLT, muhim: true });
       } else {
         var t = tltBaho(d, dq, null, true);  // NIHSS shartlari infarktga tegishli emas
         if (t.tosiq.length === 0) {
@@ -616,7 +628,9 @@
     } else if (nstemi || turi) {
       r.kodlar.push(nstemi ? 'NSTEMI' : 'OKS');
       var y = d.juda_yuqori_xavf || {};
-      var judaYuqori = y.shok || y.refrakter || y.aritmiya || y.mexanik || y.oy;
+      // Killip IV (kardiogen shok) yoki SBP < 90 — gemodinamik beqarorlik, juda yuqori xavf
+      var judaYuqori = y.shok || y.refrakter || y.aritmiya || y.mexanik || y.oy
+        || killip === 4 || (sbp !== null && sbp < 90);
       if (judaYuqori) {
         r.kodlar.push('INVAZIV_SHOSHILINCH', 'STENT_MOS');
         r.tavsiya.push({ matn: 'Zudlik bilan invaziv strategiya (KAG < 2 soat)', muhim: true });
@@ -631,7 +645,7 @@
         r.tavsiya.push({ matn: 'Neinvaziv baholash (yuklamali sinov / KT-koronarografiya)', muhim: false });
         r.kodlar.push('KONSERVATIV');
       }
-      if (grace === null) r.ogohlantirish.push('GRACE balli hisoblanmagan — strategiyani tanlash uchun kerak.');
+      if (grace === null && nstemi && !judaYuqori) r.ogohlantirish.push('GRACE balli hisoblanmagan — strategiyani tanlash uchun kerak.');
     }
 
     r.tavsiya.push({ matn: 'Ikki xil antiagregant + antikoagulyant (protokol bo\'yicha)', muhim: true });
@@ -646,6 +660,18 @@
     muddatlar(d, r, 'infarkt');
     if (r.kodlar.indexOf('TLT_MOS') > -1) r.doza = dozaHisobla(d);
     return r;
+  }
+
+  var AMI_STEMI_IZOH = 'Tashxis "O\'tkir miokard infarkti", EKGda ST ko\'tarilishi yoki yangi chap blokada bor — STEMI kabi baholandi.';
+  var TRANSPORT_120_TLT = 'Bu muassasada angiografiya yo\'q: PCI markazigacha yetkazish 120 daqiqadan oshsa — qarshi ko\'rsatma bo\'lmasa eshikdan 30 daqiqa ichida tromboliz, keyin KAG uchun yo\'naltirish';
+  /** "Killip III (o'pka shishi)" -> 3; son ham qabul qilinadi */
+  function killipSon(v) {
+    var x = n(v);
+    if (x !== null) return x >= 1 && x <= 4 ? x : null;
+    var s = String(v || '').toUpperCase();
+    var m = s.match(/KILLIP\s*(IV|III|II|I)\b/) || s.match(/^\s*(IV|III|II|I)\b/);
+    if (!m) return null;
+    return { I: 1, II: 2, III: 3, IV: 4 }[m[1]];
   }
 
   /* ---------- 6. Natija qolipi ---------- */
@@ -800,7 +826,7 @@
   /** Klinik baholash bloki (3-bo'lim oxiriga) */
   function baholashHTML(r) {
     var h = '<div class="cdss"><div class="cdss-card">'
-      + '<div class="cdss-hd">🧠 ' + esc(tr('cdss.assessment', 'Klinik baholash')) + '</div><div class="cdss-body">';
+      + '<div class="cdss-hd">' + (r.nozologiya === 'infarkt' ? '❤️' : '🧠') + ' ' + esc(tr('cdss.assessment', 'Klinik baholash')) + '</div><div class="cdss-body">';
     h += '<div class="cdss-grid">';
     r.ballar.forEach(function (b) {
       var rang = b.band ? b.band.rang : '#9ca3af';

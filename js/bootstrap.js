@@ -4,7 +4,7 @@
     'js/locales.js?v=20260927-dashboard-i18n-r1',
     'js/calculator-locales.js?v=2',
     'js/form-locales.js?v=20261006-karta2',
-    'js/cdss-locales.js?v=20261211-gcs9b',
+    'js/cdss-locales.js?v=20261211-infarkt1',
     'js/i18n.js?v=20260927-perf-r1'
   ];
   // Preserve the proven core execution order. Page modules are loaded by Router.
