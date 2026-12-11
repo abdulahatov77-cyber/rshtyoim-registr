@@ -389,6 +389,16 @@ const DB = {
     return data || [];
   },
 
+  // Oxirgi `kun` kun ichida registrga yozuv kiritmagan muassasalar.
+  // Viloyat cheklovi serverda: viloyat administratori faqat o'z viloyatini oladi.
+  async kiritmayotganMuassasalar(kun, viloyat) {
+    const { data, error } = await getSupabase().rpc('get_kiritmayotgan_muassasalar', {
+      p_kun: kun || 30, p_viloyat: viloyat || null
+    });
+    if (error) throw error;
+    return data || [];
+  },
+
   async hisobotKaskad(from, to, kasallik, viloyat) {
     const { data, error } = await getSupabase().rpc('get_hisobot_kaskad', {
       p_from: from, p_to: to, p_kasallik: kasallik, p_viloyat: viloyat || null

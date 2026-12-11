@@ -17,7 +17,7 @@ const PageLoader = {
     harakat:              { src: 'js/pages/harakat.js?v=20260927-perf-r2' },
     marshrut:             { src: 'js/pages/marshrut.js?v=20260926-i18n-r70' },
     qabul:                { src: 'js/pages/qabul.js?v=20260926-i18n-r72' },
-    'keng-hisobot':       { src: 'js/pages/keng-hisobot.js?v=20260926-i18n-r72' }
+    'keng-hisobot':       { src: 'js/pages/keng-hisobot.js?v=20261211-kiritmayotgan' }
   },
   _deps: {
     treatmentFlow: () => AssetLoader.script('js/treatment-flow.js?v=20261005-route'),

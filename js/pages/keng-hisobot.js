@@ -3,10 +3,11 @@
 // Manba: hisobot_rpc.sql dagi beshta RPC. Barcha agregatsiya va foizlar
 // serverda hisoblanadi — ekran va Excel bir xil raqam beradi.
 //
-// Uchta tab: Jadval (1/2-varaq) · Marshrut (4/5/6-varaq) · Kaskad (7/8-varaq)
+// Tablar: Jadval (1/2-varaq) · Marshrut (4/5/6-varaq) · Kaskad (7/8-varaq) ·
+// Terapevtik oyna · Kiritmayotgan muassasalar (15-varaq)
 // Eksport — 10 varaqli xlsx.
 const KengHisobotPage = {
-  _f: { from: '', to: '', viloyat: '', muassasa: '', infTuri: '', insTuri: '' },
+  _f: { from: '', to: '', viloyat: '', muassasa: '', infTuri: '', insTuri: '', kun: 30 },
   _d: {},          // { inf, ins, mInf, mIns, matInf, matIns, kInf, kIns }
   _tab: 'jadval',
 
@@ -144,14 +145,16 @@ const KengHisobotPage = {
       inf: f(d.inf), ins: f(d.ins),
       mInf: f(d.mInf), mIns: f(d.mIns),
       kInf: f(d.kInf), kIns: f(d.kIns),
-      oyna: f(d.oyna) };
+      oyna: f(d.oyna),
+      kir: d.kir ? d.kir.filter(r => r.nomi === m) : d.kir };
   },
 
   drawTabs() {
     const el = document.getElementById('kh-tabs');
     if (!el) return;
     const tabs = [['jadval', 'Jadval', 'table'], ['marshrut', 'Marshrut', 'route'],
-                  ['kaskad', 'Kaskad', 'filter'], ['oyna', 'Terapevtik oyna', 'clock']];
+                  ['kaskad', 'Kaskad', 'filter'], ['oyna', 'Terapevtik oyna', 'clock'],
+                  ['kiritmayotgan', 'Kiritmayotgan muassasalar', 'building-2']];
     el.innerHTML = tabs.map(([k, nom, ic]) =>
       `<button class="tab-btn ${KengHisobotPage._tab === k ? 'active' : ''}"
                onclick="KengHisobotPage.setTab('${k}')">${icon(ic, 14)} ${nom}</button>`).join('');
@@ -187,7 +190,7 @@ const KengHisobotPage = {
       <p class="text-blue-900 font-semibold text-sm">Hisobot shakllantirilmoqda...</p></div>`;
 
     try {
-      const [inf, ins, mInf, mIns, matInf, matIns, kInf, kIns, oyna] = await Promise.all([
+      const [inf, ins, mInf, mIns, matInf, matIns, kInf, kIns, oyna, kir] = await Promise.all([
         DB.hisobotInfarkt(f.from, f.to, f.viloyat),
         DB.hisobotInsult(f.from, f.to, f.viloyat),
         DB.hisobotMarshrutMuassasa(f.from, f.to, 'infarkt', f.viloyat),
@@ -196,9 +199,11 @@ const KengHisobotPage = {
         DB.hisobotMarshrutMatritsa(f.from, f.to, 'insult'),
         DB.hisobotKaskad(f.from, f.to, 'infarkt', f.viloyat),
         DB.hisobotKaskad(f.from, f.to, 'insult',  f.viloyat),
-        DB.hisobotOyna(f.from, f.to, f.viloyat)
+        DB.hisobotOyna(f.from, f.to, f.viloyat),
+        // Bu ro'yxat davrga bog'liq emas; xato bo'lsa boshqa tablar ishlayveradi
+        KengHisobotPage._kirOl()
       ]);
-      KengHisobotPage._d = { inf, ins, mInf, mIns, matInf, matIns, kInf, kIns, oyna };
+      KengHisobotPage._d = { inf, ins, mInf, mIns, matInf, matIns, kInf, kIns, oyna, ...kir };
       const btn = document.getElementById('kh-export');
       if (btn) { btn.disabled = false; btn.style.opacity = ''; }
       KengHisobotPage.draw();
@@ -233,7 +238,133 @@ const KengHisobotPage = {
     if (KengHisobotPage._tab === 'marshrut') el.innerHTML = KengHisobotPage.htmlMarshrut();
     if (KengHisobotPage._tab === 'kaskad')   el.innerHTML = KengHisobotPage.htmlKaskad();
     if (KengHisobotPage._tab === 'oyna')     el.innerHTML = KengHisobotPage.htmlOyna();
+    if (KengHisobotPage._tab === 'kiritmayotgan') el.innerHTML = KengHisobotPage.htmlKiritmayotgan();
     initIcons();
+  },
+
+  // ================= 5. KIRITMAYOTGAN MUASSASALAR TABI =================
+  // Registrga kiritishi kerak bo'lgan (muassasalar.registrga_kiritadi) va
+  // oxirgi `kun` kunda bitta ham qabul kiritmagan muassasalar. Sana davri
+  // filtriga bog'liq emas: hisob har doim bugungi kundan orqaga olinadi.
+  // Viloyat cheklovi serverda (get_kiritmayotgan_muassasalar).
+  KUN_VARIANTLARI: [7, 14, 30, 60, 90],
+  DARAJA_NOMI: {
+    markaz: 'Markaz',
+    filial: 'Filial',
+    politravma: 'Politravma markazi',
+    ttb: 'Tuman tibbiyot birlashmasi'
+  },
+
+  async _kirOl() {
+    const f = KengHisobotPage._f;
+    try {
+      return { kir: await DB.kiritmayotganMuassasalar(f.kun, f.viloyat), kirXato: '' };
+    } catch (e) {
+      return { kir: null, kirXato: e.message || String(e) };
+    }
+  },
+
+  // Kun soni o'zgarganda faqat shu ro'yxat qayta so'raladi
+  async onKun(v) {
+    KengHisobotPage._f.kun = Number(v) || 30;
+    const el = document.getElementById('kh-body');
+    if (el) el.innerHTML = `<div class="card flex flex-col items-center py-16">
+      <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-3"></div></div>`;
+    Object.assign(KengHisobotPage._d, await KengHisobotPage._kirOl());
+    KengHisobotPage.draw();
+  },
+
+  _kirDaraja(v) { return KengHisobotPage.DARAJA_NOMI[v] || v || '—'; },
+
+  htmlKiritmayotgan() {
+    const d = KengHisobotPage.D();
+    const kun = KengHisobotPage._f.kun;
+    const tanlov = `
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="kh-kun" class="text-sm text-slate-600">Yozuv kiritilmagan davr:</label>
+        <select id="kh-kun" class="form-select !w-auto" onchange="KengHisobotPage.onKun(this.value)">
+          ${KengHisobotPage.KUN_VARIANTLARI.map(n =>
+            `<option value="${n}" ${n === kun ? 'selected' : ''}>${n} kun</option>`).join('')}
+        </select>
+      </div>`;
+
+    if (d.kir === null) {
+      return `<div class="card text-center py-14">
+        <div class="text-red-500 mb-3">${icon('alert-circle', 40, 'mx-auto')}</div>
+        <h3 class="text-lg font-bold text-gray-900 mb-1">Ro'yxat olinmadi</h3>
+        <p class="text-gray-500 text-sm">${esc(d.kirXato || '')}</p>
+      </div>`;
+    }
+    const rows = d.kir || [];
+    const hech = rows.filter(r => r.holat === 'hech_qachon').length;
+    const hisobsiz = rows.filter(r => !Number(r.foydalanuvchilar)).length;
+    const raqam = (son, nom, rang) => `
+      <div class="card !p-4 text-center">
+        <div style="font-size:28px;font-weight:800;color:${rang}">${son}</div>
+        <div class="text-xs text-slate-500 mt-1">${nom}</div>
+      </div>`;
+
+    if (!rows.length) {
+      return `<div class="card mb-4">${tanlov}</div>
+        <div class="card text-center py-12">
+          <div class="text-green-600 mb-3">${icon('check-circle', 40, 'mx-auto')}</div>
+          <p class="text-slate-700 font-semibold">Oxirgi ${kun} kunda barcha muassasalar yozuv kiritgan</p>
+        </div>`;
+    }
+
+    const holatKatak = r => r.holat === 'hech_qachon'
+      ? '<span style="color:#b91c1c;font-weight:700">Hech qachon kiritmagan</span>'
+      : '<span style="color:#b45309;font-weight:600">To\'xtagan</span>';
+
+    return `
+      <div class="card mb-4">
+        ${tanlov}
+        <p class="text-xs text-slate-500 mt-2">Ro'yxat sana davriga bog'liq emas: bugundan orqaga ${kun} kun ichida
+          bitta ham insult yoki infarkt qabuli kiritmagan muassasalar. "Hisoblar" — shu muassasaga
+          biriktirilgan shifokor va administrator hisoblari soni.</p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+        ${raqam(rows.length, 'Jami kiritmayotgan muassasa', 'var(--primary-dark)')}
+        ${raqam(hech, 'Hech qachon kiritmagan', '#b91c1c')}
+        ${raqam(hisobsiz, 'Bitta ham hisobi yo\'q', '#b45309')}
+      </div>
+      <div class="card !p-0 overflow-hidden mb-4">
+        <div class="overflow-x-auto" style="max-height:65vh">
+          <table class="w-full text-xs border-collapse">
+            <thead style="position:sticky;top:0;z-index:1"><tr>
+              ${['Viloyat', 'Muassasa', 'Turi', 'Oxirgi kiritilgan', 'Necha kun oldin', 'Jami yozuv', 'Hisoblar', 'Holat']
+                .map((h, i) => `<th style="background:var(--slate-800);color:var(--border);padding:6px;font-size:12px;
+                  text-align:${i < 3 ? 'left' : 'center'}">${h}</th>`).join('')}
+            </tr></thead>
+            <tbody>
+              ${rows.map((r, i) => `<tr style="background:${i % 2 ? '#fff' : '#f8fafc'}" class="hover:bg-blue-50">
+                <td class="text-slate-600" style="padding:5px 6px">${esc(I18n.translateText(r.viloyat || '—'))}</td>
+                <td class="font-semibold text-slate-800" style="padding:5px 6px">${esc(I18n.facilityName(r.nomi || '—'))}</td>
+                <td class="text-slate-600" style="padding:5px 6px">${esc(KengHisobotPage._kirDaraja(r.daraja))}</td>
+                <td style="text-align:center">${r.oxirgi_yozuv ? Utils.formatDate(r.oxirgi_yozuv) : '—'}</td>
+                <td style="text-align:center">${r.otgan_kun ?? '—'}</td>
+                <td style="text-align:center">${KengHisobotPage._n(r.jami_yozuv) || ''}</td>
+                <td style="text-align:center;${Number(r.foydalanuvchilar) ? '' : 'color:#b45309;font-weight:700'}">${KengHisobotPage._n(r.foydalanuvchilar)}</td>
+                <td style="text-align:center">${holatKatak(r)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  },
+
+  _kirExcelRows() {
+    const d = KengHisobotPage.D();
+    return (d.kir || []).map(r => ({
+      'Viloyat': r.viloyat || '',
+      'Muassasa': r.nomi || '',
+      'Turi': KengHisobotPage._kirDaraja(r.daraja),
+      'Oxirgi kiritilgan': r.oxirgi_yozuv ? Utils.formatDate(r.oxirgi_yozuv) : '',
+      'Necha kun oldin': r.otgan_kun ?? '',
+      'Jami yozuv': KengHisobotPage._n(r.jami_yozuv),
+      'Hisoblar': KengHisobotPage._n(r.foydalanuvchilar),
+      'Holat': r.holat === 'hech_qachon' ? 'Hech qachon kiritmagan' : 'To\'xtagan'
+    }));
   },
 
 
@@ -907,6 +1038,17 @@ const KengHisobotPage = {
       return;
     }
 
+    if (KengHisobotPage._tab === 'kiritmayotgan') {
+      const rows = KengHisobotPage._kirExcelRows();
+      if (!rows.length) { showToast(t('export.noData'), 'warning'); return; }
+      Utils.exportXLSXMulti(
+        [{ nom: 'Kiritmayotgan', rows }],
+        `kiritmayotgan_muassasalar_${scopeNom}_${f.kun}_kun.xlsx`
+      );
+      showToast(t('export.excelSheets', { count: 1 }), 'success');
+      return;
+    }
+
     const qator = (rows, cols) => rows.map(r => {
       const o = {};
       cols.forEach(c => {
@@ -975,7 +1117,8 @@ const KengHisobotPage = {
           ['n4','≤4,5 (kumulyativ)'],['n6','≤6 (kumulyativ)'],
           ['n12','≤12 (kumulyativ)'],['n24p','>24 soat'],
           ['ortacha_soat','O\'rtacha soat']
-        ]) }
+        ]) },
+      ...(d.kir ? [{ nom: '15-KIRITMAYOTGAN', rows: KengHisobotPage._kirExcelRows() }] : [])
     ];
 
     Utils.exportXLSXMulti(varaqlar, `hisobot_${scopeNom}_${f.from}_${f.to}.xlsx`);
