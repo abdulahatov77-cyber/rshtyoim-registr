@@ -892,7 +892,10 @@ test('ASPECTS renders ten regions in all locales and retains the 0–10 scoring 
     assert.equal((html.match(/type="checkbox"/g) || []).length, 10);
     assert.ok(html.includes(catalog[lang]['aspects.title']));
     assert.ok(html.includes(catalog[lang]['aspects.instruction']));
-    const data = {};
+    assert.equal(runtime.page._calcAspects({}), null);
+    assert.ok(html.includes(catalog[lang]['aspects.notAssessed']));
+    assert.ok(html.includes(catalog[lang]['aspects.normalBtn']));
+    const data = { aspects_baholandi: true };
     assert.equal(runtime.page._calcAspects(data), 10);
     for (const [i, key] of ['c','l','ic','i','m1','m2','m3','m4','m5','m6'].entries()) {
       data[`aspects_${key}`] = true;

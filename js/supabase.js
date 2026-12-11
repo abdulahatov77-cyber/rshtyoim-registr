@@ -892,7 +892,7 @@ const DB = {
       'xavf_omil','aha_bali',
       'mskt','mskt_angiografiya','okklyuziya_segmenti','muolaja_turi','otkazilgan_muassasa',
       'aspects_c','aspects_l','aspects_ic','aspects_i',
-      'aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6',
+      'aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6','aspects_baholandi',
       'tez_yordam_kelgan_vaqt','kt_vaqti','trombolizis_vaqti','trombektomiya_vaqti',
       'dinamika_muolaja_turi','dinamika_izoh','reperfuziya_rad_sababi',
       'shifokor_fio','shifokor_tel','status'

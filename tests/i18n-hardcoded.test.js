@@ -65,7 +65,7 @@ test('hardcoded UI whitelist is explicit and reasoned', t => {
     });
   }
   t.diagnostic(`reviewed whitelist entries: ${allowed.length}`);
-  assert.equal(allowed.length, 7, 'whitelist changed; review every added or removed exception');
+  assert.equal(allowed.length, 6, 'whitelist changed; review every added or removed exception');
   for (const item of allowed) {
     assert.match(item.text, /i18n-audit-allow:\s+\S.{7,}/, `${item.file}:${item.line} needs a concrete whitelist reason`);
   }

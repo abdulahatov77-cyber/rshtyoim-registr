@@ -723,7 +723,10 @@ const InsultYangiPage = {
       { key:'aspects_m6', label:'M6', nameKey:'aspects.region.m6', group:'supra' },
     ];
     const ball = this._calcAspects(d);
-    const rec = ball >= 8 ? { key:'aspects.rec.good', color:'#16a34a', bg:'#f0fdf4', border:'#bbf7d0' }
+    const baholandi = ball !== null;
+    const faqatNormal = baholandi && ball === 10;
+    const rec = !baholandi ? { key:'aspects.notAssessedHint', color:'#b45309', bg:'#fffbeb', border:'#fde68a' }
+              : ball >= 8 ? { key:'aspects.rec.good', color:'#16a34a', bg:'#f0fdf4', border:'#bbf7d0' }
               : ball >= 6 ? { key:'aspects.rec.moderate', color:'#2563eb', bg:'#eff6ff', border:'#bfdbfe' }
               : ball >= 4 ? { key:'aspects.rec.risk', color:'#d97706', bg:'#fffbeb', border:'#fde68a' }
               :             { key:'aspects.rec.extensive', color:'#dc2626', bg:'#fef2f2', border:'#fecaca' };
@@ -742,11 +745,11 @@ const InsultYangiPage = {
     const supra    = regions.filter(r=>r.group==='supra');
 
     return `
-      <div style="border:2px solid #7c3aed;border-radius:16px;padding:18px 20px;background:linear-gradient(135deg,#faf5ff,#fff);margin-bottom:8px">
+      <div id="aspects-blok" style="border:2px solid #7c3aed;border-radius:16px;padding:18px 20px;background:linear-gradient(135deg,#faf5ff,#fff);margin-bottom:8px">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
           <div style="font-size:15px;font-weight:800;color:#6d28d9">🧮 ${t('aspects.title')}</div>
           <div id="aspects-score-badge" style="font-size:20px;font-weight:900;padding:6px 18px;border-radius:30px;background:${rec.bg};color:${rec.color};border:2px solid ${rec.border}">
-            ${t('calc.scoreOutOf', { score: ball, max: 10 })}
+            ${baholandi ? t('calc.scoreOutOf', { score: ball, max: 10 }) : t('aspects.notAssessed')}
           </div>
         </div>
 
@@ -766,54 +769,57 @@ const InsultYangiPage = {
         </div>
 
         <div id="aspects-rec" style="padding:10px 14px;border-radius:10px;background:${rec.bg};border:1px solid ${rec.border};font-size:13px;font-weight:700;color:${rec.color}">
-          ${ball >= 8 ? '✅' : ball >= 6 ? '🔵' : ball >= 4 ? '⚠️' : '🔴'} ${t(rec.key)}
+          ${!baholandi ? '⏳' : ball >= 8 ? '✅' : ball >= 6 ? '🔵' : ball >= 4 ? '⚠️' : '🔴'} ${t(rec.key)}
         </div>
+        <button type="button" id="aspects-normal" onclick="InsultYangiPage.onAspectsNormal()"
+          style="width:100%;margin-top:10px;padding:9px 12px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:1.5px solid ${faqatNormal ? '#16a34a' : '#cbd5e1'};background:${faqatNormal ? '#f0fdf4' : '#fff'};color:${faqatNormal ? '#15803d' : 'var(--slate-700)'}">
+          ${faqatNormal ? '✅ ' : ''}${t('aspects.normalBtn')}
+        </button>
         <button type="button" class="mt-3 text-xs font-bold text-purple-700 hover:text-purple-900" onclick="InsultYangiPage.resetAspects()">${t('aspects.reset')}</button>
       </div>`;
   },
 
+  _aspectsKalitlar: ['aspects_c','aspects_l','aspects_ic','aspects_i','aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6'],
+
+  // ASPECTS baholanganmi: hudud belgilangan yoki "O'zgarish yo'q, 10 ball" tanlangan
+  _aspectsBaholandi(d) {
+    return !!d.aspects_baholandi || this._aspectsKalitlar.some(k => d[k]);
+  },
+
+  // Baholanmagan bo'lsa null (10 ball o'z-o'zidan chiqmaydi)
   _calcAspects(d) {
-    const keys = ['aspects_c','aspects_l','aspects_ic','aspects_i','aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6'];
-    return 10 - keys.filter(k => d[k]).length;
+    if (!this._aspectsBaholandi(d)) return null;
+    return 10 - this._aspectsKalitlar.filter(k => d[k]).length;
+  },
+
+  _aspectsQaytaChiz() {
+    const blok = document.getElementById('aspects-blok');
+    if (blok) blok.outerHTML = InsultYangiPage._renderAspects(InsultYangiPage._data);
+    Calculators.taktikaniYangilash();
+    InsultYangiPage.cdssYangilash();
   },
 
   resetAspects() {
-    ['aspects_c','aspects_l','aspects_ic','aspects_i','aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6']
-      .forEach(key => { InsultYangiPage._data[key] = false; });
-    InsultYangiPage.renderStep();
+    InsultYangiPage._aspectsKalitlar.forEach(key => { InsultYangiPage._data[key] = false; });
+    InsultYangiPage._data.aspects_baholandi = false;
+    InsultYangiPage._aspectsQaytaChiz();
+  },
+
+  // "O'zgarish yo'q, 10 ball" — barcha belgilar tozalanadi, baholangan deb olinadi
+  onAspectsNormal() {
+    const d = InsultYangiPage._data;
+    const allaqachon = d.aspects_baholandi && !InsultYangiPage._aspectsKalitlar.some(k => d[k]);
+    InsultYangiPage._aspectsKalitlar.forEach(key => { d[key] = false; });
+    d.aspects_baholandi = !allaqachon;
+    InsultYangiPage._aspectsQaytaChiz();
   },
 
   onAspectsChange(key, checked) {
-    InsultYangiPage._data[key] = checked;
-    const ball = InsultYangiPage._calcAspects(InsultYangiPage._data);
-    const rec = ball >= 8 ? { key:'aspects.rec.good', color:'#16a34a', bg:'#f0fdf4', border:'#bbf7d0', icon:'✅' }
-              : ball >= 6 ? { key:'aspects.rec.moderate', color:'#2563eb', bg:'#eff6ff', border:'#bfdbfe', icon:'🔵' }
-              : ball >= 4 ? { key:'aspects.rec.risk', color:'#d97706', bg:'#fffbeb', border:'#fde68a', icon:'⚠️' }
-              :             { key:'aspects.rec.extensive', color:'#dc2626', bg:'#fef2f2', border:'#fecaca', icon:'🔴' };
-    // Badge yangilash
-    const badge = document.getElementById('aspects-score-badge');
-    if (badge) {
-      badge.textContent = t('calc.scoreOutOf', { score: ball, max: 10 });
-      badge.style.background = rec.bg;
-      badge.style.color = rec.color;
-      badge.style.borderColor = rec.border;
-    }
-    // Tavsiya yangilash
-    const recEl = document.getElementById('aspects-rec');
-    if (recEl) {
-      recEl.style.background = rec.bg;
-      recEl.style.borderColor = rec.border;
-      recEl.style.color = rec.color;
-      recEl.textContent = `${rec.icon} ${t(rec.key)}`; // i18n-audit-allow: rec.key is one of four reviewed aspects.rec.* keys
-    }
-    // Checkbox border yangilash
-    const label = document.getElementById(key)?.closest('label');
-    if (label) {
-      label.style.border = `1.5px solid ${checked ? '#7c3aed' : '#e2e8f0'}`;
-      label.style.background = checked ? '#f5f3ff' : '#fafafa';
-    }
-    // ASPECTS o'zgardi — davolash taktikasi tavsiyasini qayta hisoblaymiz
-    Calculators.taktikaniYangilash();
+    const d = InsultYangiPage._data;
+    d[key] = checked;
+    // Hudud belgilansa baholangan; hammasi olib tashlansa qayta tasdiqlash kerak
+    d.aspects_baholandi = InsultYangiPage._aspectsKalitlar.some(k => d[k]);
+    InsultYangiPage._aspectsQaytaChiz();
   },
 
   setSimptomUyqu() {
@@ -998,6 +1004,7 @@ const InsultYangiPage = {
     if (!show) {
       ['aspects_c','aspects_l','aspects_ic','aspects_i','aspects_m1','aspects_m2','aspects_m3','aspects_m4','aspects_m5','aspects_m6']
         .forEach(k => { if (d[k]) d[k] = false; });
+      d.aspects_baholandi = false;
     }
     InsultYangiPage.cdssYangilash();
   },
@@ -1128,6 +1135,7 @@ const InsultYangiPage = {
       const el = document.getElementById(k);
       if (el) InsultYangiPage._data[k] = el.checked;
     });
+    if (InsultYangiPage._aspectsKalitlar.some(k => InsultYangiPage._data[k])) InsultYangiPage._data.aspects_baholandi = true;
 
     // kt_vaqti, trombolizis_vaqti, trombektomiya_vaqti: sana + soat IKKALASI bo'lganda yig'ish
     for (const [prefix, field] of [['kt','kt_vaqti'],['trombolizis','trombolizis_vaqti'],['trombektomiya','trombektomiya_vaqti']]) {
@@ -1221,6 +1229,12 @@ const InsultYangiPage = {
     });
   },
 
+  // ASPECTS bloki ko'rinadimi (ishemik insult + MSKT + angiografiya Ha)
+  _aspectsKerak(d) {
+    const msktOk = Utils.msktDone(d.mskt) || (d.muolaja_turi || '').toLowerCase().includes('mskt');
+    return msktOk && (d.insult_turi || '') === 'Ishemik insult' && d.mskt_angiografiya === 'Ha';
+  },
+
   validateStep() {
     this.saveCurrentStep();
     document.querySelectorAll('.form-input, .form-select, .form-textarea').forEach(el => el.classList.remove('border-red-500'));
@@ -1257,6 +1271,13 @@ const InsultYangiPage = {
 
     const errs = Utils.validate(this._data, required);
     let valid = true;
+    // 4-bo'lim: MSKT angiografiya "Ha" bo'lgan ishemik insultda ASPECTS baholanishi shart
+    if (this._step === 3 && this._aspectsKerak(this._data) && !this._aspectsBaholandi(this._data)) {
+      valid = false;
+      const blok = document.getElementById('aspects-blok');
+      if (blok) { blok.style.borderColor = '#dc2626'; blok.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      showToast(t('aspects.required'), 'error', 6000);
+    }
     for (const [key, msg] of Object.entries(errs)) {
       valid = false;
       const el = document.getElementById(key) || document.getElementById(key + '-group');
@@ -1658,6 +1679,7 @@ const InsultYangiPage = {
       delete payload._simptom_soat_raw;
       // aspects_ball GENERATED ustun — bazaga yozmaymiz
       delete payload.aspects_ball;
+      payload.aspects_baholandi = InsultYangiPage._aspectsBaholandi(payload);
       if ((payload.muolaja_turi || '').startsWith("Boshqa muassasaga o'tkazildi")) {
         payload.status = 'otkazildi';
       }
