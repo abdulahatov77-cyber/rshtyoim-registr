@@ -1416,6 +1416,8 @@ const InfarktYangiPage = {
         // shifokorning aniq amali bilan tozalanadi
         await DB.qabulTasdiqla({
           manba_kt_no: marshrutManba.kt_no,
+          // Manba boshqa registrdan bo'lsa, uning identifikatori bu jadvalga tegishli emas
+          manba_qabul_id: (!marshrutManba._turi || marshrutManba._turi === 'infarkt') ? (marshrutManba.id || null) : null,
           registr_turi: 'infarkt',
           qabul_muassasa: payload.muassasa,
           yangi_kt_no: payload.kt_no,

@@ -418,6 +418,7 @@ const QabulPage = {
     try {
       await DB.qabulTasdiqla({
         manba_kt_no: r.kt_no,
+        manba_qabul_id: r.id || null,
         registr_turi: r._turi,
         qabul_muassasa: r.otkazilgan_muassasa,
         yangi_kt_no: r._mavjud?.kt_no || null,
@@ -473,6 +474,7 @@ const QabulPage = {
     try {
       await DB.qabulTasdiqla({
         manba_kt_no: r.kt_no,
+        manba_qabul_id: r.id || null,
         registr_turi: r._turi,
         qabul_muassasa: r.otkazilgan_muassasa,
         sabab: 'kelmadi:' + sabab

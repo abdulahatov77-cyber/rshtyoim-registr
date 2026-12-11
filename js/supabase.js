@@ -274,7 +274,7 @@ const DB = {
     const nFio = norm(fio), nIkki = ikkiSoz(fio);
     // UZT (UTC+5) bo'yicha kun — yarim tunda off-by-one bo'lmasligi uchun
     const day = new Date(new Date(qabulVaqtIso).getTime() + 5*3600000).toISOString().slice(0, 10);
-    const cols = 'kt_no,fio,tugilgan_yil,qabul_vaqt,muassasa,status';
+    const cols = 'id,kt_no,fio,tugilgan_yil,qabul_vaqt,muassasa,status';
     const olish = async t => {
       const { data } = await sb.from(t).select(cols)
         .gte('qabul_vaqt', `${day}T00:00:00+05:00`)
@@ -598,16 +598,19 @@ const DB = {
     };
 
     // Shifokor yopgan yozuvlar — faqat shular ro'yxatdan chiqadi
-    let yopilgan = new Set();
+    // Raqam har yili 1 dan boshlanadi, shuning uchun tasdiq avval yozuvning
+    // o'z identifikatori bo'yicha solishtiriladi. Identifikatorsiz eski
+    // tasdiqlar uchungina raqam va registr turi bo'yicha solishtiriladi.
+    const yopilgan = DB._yopilganTopluv([]);
     try {
       const { data } = await sb.from('qabul_tasdiq')
-        .select('manba_kt_no,registr_turi')
+        .select('manba_kt_no,registr_turi,manba_qabul_id')
         .in('manba_kt_no', rows.map(r => r.kt_no).filter(Boolean));
-      (data || []).forEach(t => yopilgan.add(`${t.manba_kt_no}|${t.registr_turi}`));
+      DB._yopilganTopluv(data || [], yopilgan);
     } catch (e) { /* jadval hali yaratilmagan — qabul_tasdiq.sql ishga tushirilsin */ }
 
     return rows
-      .filter(r => !yopilgan.has(`${r.kt_no}|${r._turi}`))
+      .filter(r => !DB._yopilganmi(yopilgan, r))
       .map(r => ({
         ...r,
         _mavjud: oxshashKarta(r),
@@ -619,10 +622,23 @@ const DB = {
   // "Qabul kutilmoqda" dagi yozuvni yopish. Faqat shifokorning amali bilan
   // chaqiriladi: bemor qabul qilinganda yoki muassasada allaqachon borligi
   // tasdiqlanganda.
-  async qabulTasdiqla({ manba_kt_no, registr_turi, qabul_muassasa, yangi_kt_no, sabab }) {
+  _yopilganTopluv(tasdiqlar, t = { idlar: new Set(), raqamlar: new Set() }) {
+    tasdiqlar.forEach(x => {
+      if (x.manba_qabul_id) t.idlar.add(`${x.manba_qabul_id}|${x.registr_turi}`);
+      else t.raqamlar.add(`${x.manba_kt_no}|${x.registr_turi}`);
+    });
+    return t;
+  },
+
+  _yopilganmi(t, r) {
+    return t.idlar.has(`${r.id}|${r._turi}`) || t.raqamlar.has(`${r.kt_no}|${r._turi}`);
+  },
+
+  async qabulTasdiqla({ manba_kt_no, manba_qabul_id, registr_turi, qabul_muassasa, yangi_kt_no, sabab }) {
     if (!manba_kt_no || !registr_turi) return;
     const { error } = await getSupabase().from('qabul_tasdiq').insert({
       manba_kt_no, registr_turi,
+      manba_qabul_id: manba_qabul_id || null,
       qabul_muassasa: qabul_muassasa || null,
       yangi_kt_no: yangi_kt_no || null,
       sabab: sabab || 'qabul_qilindi'
