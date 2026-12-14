@@ -2122,7 +2122,7 @@ ${genderIcon} <b>Bemor:</b> ${tesc(patient.fio) || dash}, ${age} yosh, ${tesc(pa
 🚑 <b>Murojaat yo'li:</b> ${murojaat}${yuborgan}
 ${e.stetho} <b>Insult turi:</b> ${tesc(patient.insult_turi) || dash}
 ${e.chart} <b>NIHSS/GCS:</b> ${nihss} / ${gcs}
-${e.clip} <b>Savolnoma:</b> ${patient.aha_bali ?? dash}${msktAngioLine}${aspectsLine}
+${e.clip} <b>Savolnoma bali:</b> ${patient.aha_bali ?? dash}${msktAngioLine}${aspectsLine}
 ${e.clock} <b>Simptom:</b> ${tesc(patient.simptom_vaqt) || dash}
 ${e.inj} <b>Muolaja:</b> ${tesc(patient.muolaja_turi) || dash}
 ${e.clock2} <b>Qabul:</b> ${qabul}
