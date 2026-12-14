@@ -147,7 +147,8 @@ const Calculators = {
 
   // 1-savol (yosh) va 7-savol (tana vazni) forma 1-qadamidagi pasport ma'lumotlaridan avtomatik tanlanadi
   _ahaAutoFill() {
-    const page = (typeof location !== 'undefined' && /infarkt/.test(location.hash || ''))
+    const route = (typeof Router !== 'undefined' && Router._current) || '';
+    const page = /infarkt/.test(route)
       ? (typeof InfarktYangiPage !== 'undefined' ? InfarktYangiPage : null)
       : (typeof InsultYangiPage !== 'undefined' ? InsultYangiPage : null);
     const d = (page && page._data) || {};
