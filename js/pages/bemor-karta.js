@@ -439,7 +439,7 @@ const BemorKartaPage = {
               ${row('Troponin', p.troponin)}
               ${row('KFK-MB', p.kkfmb)}
               ${row('Puls', p.puls || null)}
-              ${row('AHA bali', p.aha_bali ? p.aha_bali + ' ball' : null)}
+              ${row('Serebrovaskulyar savolnoma bali', p.aha_bali ? p.aha_bali + ' ball' : null)}
               ${(p.infarkt_turi || '').toUpperCase().includes('NSTEMI') ? row('GRACE Score', (() => {
                 const gb = parseInt(p.grace_bali);
                 if (isNaN(gb)) return `<span class="text-orange-600">${t('common.notSpecified')}</span>`;
@@ -455,7 +455,7 @@ const BemorKartaPage = {
               ${row('GCS (Glazgo)', p.gcs_bali!=null ? p.gcs_bali+' ball' : null)}
               ${p.gcs_bali!=null ? Calculators.tavsiyaHtml(Calculators.gcsTavsiya(p.gcs_bali), p.gcs_bali, 'Glazgo (GCS)') : ''}
               ${row('Puls', p.puls || null)}
-              ${row('AHA bali', p.aha_bali!=null ? p.aha_bali+' ball' : null)}
+              ${row('Serebrovaskulyar savolnoma bali', p.aha_bali!=null ? p.aha_bali+' ball' : null)}
               ${row(t('imaging.editBlock'), p.mskt ? `${I18n.translateText(p.mskt)}${Utils.msktDone(p.mskt) ? ` (${p.tasvir_turi === 'MRT' ? t('imaging.mri') : t('imaging.ct')})` : (p.tasvir_yoq_sababi ? ' — ' + esc(I18n.translateText(p.tasvir_yoq_sababi)) : '')}` : null)}
               ${p.mskt_angiografiya ? row('MSKT angiografiya', p.mskt_angiografiya) : ''}
               ${p.aspects_ball!=null ? row('ASPECTS', p.aspects_ball + ' / 10') : ''}
@@ -1887,7 +1887,7 @@ const BemorKartaPage = {
             <input id="edit-puls" type="number" class="form-input" value="${p.puls||''}" min="20" max="300" oninput="this.value=this.value.replace(/[^0-9]/g,'')"/>
           </div>
           <div class="form-group">
-            <label class="form-label">AHA bali</label>
+            <label class="form-label">Serebrovaskulyar savolnoma bali</label>
             <input id="edit-aha" type="number" class="form-input" value="${p.aha_bali??''}" min="0"/>
           </div>
           <div class="form-group">

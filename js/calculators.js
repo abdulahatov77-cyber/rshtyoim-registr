@@ -63,8 +63,8 @@ const Calculators = {
       if (groupClass === 'aha-radio') {
         let level = '';
         let color = '';
-        if (total <= 6) { level = ` (${t('risk.low')})`; color = "text-green-600"; }
-        else if (total <= 13) { level = ` (${t('risk.medium')})`; color = "text-amber-500"; }
+        if (total < 3) { level = ` (${t('risk.none')})`; color = "text-green-600"; }
+        else if (total <= 8) { level = ` (${t('risk.low')})`; color = "text-amber-500"; }
         else { level = ` (${t('risk.high')})`; color = "text-red-600"; }
         totalEl.innerHTML = `<span class="${color}">${total}${level}</span>`;
       } else {
@@ -148,62 +148,55 @@ const Calculators = {
   openAHA(targetInputId) {
     this._currentInputId = targetInputId;
     const questions = [
-      { id: 'a1', title: "1. Arterial bosim oshganmi (140/90) yoki bosim tushiruvchi dori ichasizmi?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:3, text:"Ha"},
-        {val:2, text:"Bilmadim / muntazam o'lchamayman"}
+      { id: 'a1', title: t('aha2.q1'), opts: [
+        {val:0, text:t('aha2.q1o0')},
+        {val:1, text:t('aha2.q1o1')},
+        {val:2, text:t('aha2.q1o2')},
+        {val:3, text:t('aha2.q1o3')},
+        {val:4, text:t('aha2.q1o4')}
       ]},
-      { id: 'a2', title: "2. Yurak ritmi buzilishlari yoki boshqa yurak kasalliklari bormi?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:4, text:"Ha, bo'lmachalar fibrillyatsiyasi"},
-        {val:3, text:"Ha, boshqa yurak kasalliklari (ishemiya, infarkt)"},
-        {val:1, text:"Bilmadim"}
+      { id: 'a2', title: t('aha2.q2'), opts: [
+        {val:0, text:t('aha2.q2o0')},
+        {val:1, text:t('aha2.q2o1')},
+        {val:2, text:t('aha2.q2o2')}
       ]},
-      { id: 'a3', title: "3. Qandli diabet yoki qonda qand darajasi oshishi kuzatilganmi?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:3, text:"Ha, diabet tashxisi qo'yilgan"},
-        {val:2, text:"Ha, prediabet"},
-        {val:1, text:"Bilmadim / oxirgi 1 yilda tekshirmaganman"}
+      { id: 'a3', title: t('aha2.q3'), opts: [
+        {val:1, text:t('aha2.q3o0')},
+        {val:0, text:t('aha2.q3o1')}
       ]},
-      { id: 'a4', title: "4. Hozir sigareta chekyapsizmi yoki oldin chekkanmisiz?", opts: [
-        {val:0, text:"Hech qachon chekmaganman"},
-        {val:3, text:"Ha, hozir chekayapman"},
-        {val:2, text:"Tashlaganman (5 yildan kam)"},
-        {val:1, text:"Tashlaganman (5 yildan ortiq)"}
+      { id: 'a4', title: t('aha2.q4'), opts: [
+        {val:0, text:t('aha2.q4o0')},
+        {val:1, text:t('aha2.q4o1')},
+        {val:2, text:t('aha2.q4o2')}
       ]},
-      { id: 'a5', title: "5. Xolesterin darajasi yuqorimi yoki statinlar qabul qilasizmi?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:2, text:"Ha, umumiy xolesterin > 5,2 mmol/l"},
-        {val:3, text:"Ha, statinlar qabul qilaman (nazorat ostida)"},
-        {val:1, text:"Bilmadim / oxirgi 1 yilda tekshirmaganman"}
+      { id: 'a5', title: t('aha2.q5'), opts: [
+        {val:0, text:t('aha2.q5o0')},
+        {val:1, text:t('aha2.q5o1')},
+        {val:2, text:t('aha2.q5o2')}
       ]},
-      { id: 'a6', title: "6. TMI (tana massasi indeksi) yoki bel aylanangiz ortiqcha vaznni ko'rsatadimi?", opts: [
-        {val:0, text:"Yo'q, vazn normal"},
-        {val:3, text:"TMI > 30 (semizlik)"},
-        {val:2, text:"TMI 25–30 yoki bel (erkak >102sm / ayol >88sm)"},
-        {val:1, text:"Bilmadim"}
+      { id: 'a6', title: t('aha2.q6'), opts: [
+        {val:1, text:t('aha2.q6o0')},
+        {val:2, text:t('aha2.q6o1')}
       ]},
-      { id: 'a7', title: "7. Jismoniy faolligingiz qanday?", opts: [
-        {val:0, text:"Yuqori faollik (kunlik > 60 daqiqa)"},
-        {val:1, text:"O'rtacha faollik (kunlik 30–60 daqiqa)"},
-        {val:2, text:"Kamharakat (kunlik 30 daqiqadan kam)"}
+      { id: 'a7', title: t('aha2.q7'), opts: [
+        {val:0, text:t('aha2.q7o0')},
+        {val:1, text:t('aha2.q7o1')}
       ]},
-      { id: 'a8', title: "8. O'zingizda yoki yaqin qarindoshlarda (65 yoshgacha) insult/infarkt bo'lganmi?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:5, text:"Ha, o'zimda insult yoki TIA bo'lgan"},
-        {val:2, text:"Ha, qarindoshlarda erta yoshda bo'lgan"},
-        {val:1, text:"Bilmadim"}
+      { id: 'a8', title: t('aha2.q8'), opts: [
+        {val:0, text:t('aha2.q8o0')},
+        {val:1, text:t('aha2.q8o1')}
       ]},
-      { id: 'a9', title: "9. Yoshingiz:", opts: [
-        {val:0, text:"30 yoshdan kichik"},
-        {val:2, text:"30–45 yosh"},
-        {val:3, text:"45 yosh va katta"}
+      { id: 'a9', title: t('aha2.q9'), opts: [
+        {val:0, text:t('aha2.q9o0')},
+        {val:1, text:t('aha2.q9o1')}
       ]},
-      { id: 'a10', title: "10. Alkogol iste'moli va stress darajasi qanday?", opts: [
-        {val:0, text:"Yo'q"},
-        {val:2, text:"Alkogol muntazam ko'p miqdorda"},
-        {val:2, text:"Doimiy yuqori stress"},
-        {val:3, text:"Ikkalasi ham bor"}
+      { id: 'a10', title: t('aha2.q10'), opts: [
+        {val:0, text:t('aha2.q10o0')},
+        {val:1, text:t('aha2.q10o1')}
+      ]},
+      { id: 'a11', title: t('aha2.q11'), opts: [
+        {val:0, text:t('aha2.q11o0')},
+        {val:1, text:t('aha2.q11o1')}
       ]}
     ];
 
@@ -211,12 +204,12 @@ const Calculators = {
     questions.forEach((q) => {
       html += `
         <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-          <h4 class="font-bold text-gray-800 mb-4">${I18n.translateText(q.title)}</h4>
+          <h4 class="font-bold text-gray-800 mb-4">${q.title}</h4>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             ${q.opts.map((opt, j) => `
               <label class="group relative flex items-start gap-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-rose-50 hover:border-rose-300 transition-all has-[:checked]:bg-rose-50/50 has-[:checked]:border-rose-500 has-[:checked]:shadow-sm">
-                <input type="radio" name="${q.id}" value="${opt.val}" class="aha-radio mt-0.5 text-rose-600 focus:ring-rose-500" ${j===0?'checked':''} onchange="Calculators.updateTotal('aha-radio')">
-                <span class="text-sm font-medium text-gray-700 group-has-[:checked]:text-rose-900">${I18n.translateText(opt.text)}</span>
+                <input type="radio" name="${q.id}" value="${opt.val}" class="aha-radio mt-0.5 text-rose-600 focus:ring-rose-500" onchange="Calculators.updateTotal('aha-radio')">
+                <span class="text-sm font-medium text-gray-700 group-has-[:checked]:text-rose-900">${opt.text} <b class="text-gray-400">(${opt.val})</b></span>
               </label>
             `).join('')}
           </div>
@@ -619,6 +612,10 @@ const Calculators = {
   },
 
   saveResult(groupClass) {
+    if (groupClass === 'aha-radio' && document.querySelectorAll('.aha-radio:checked').length < 11) {
+      alert(t('aha2.answerAll'));
+      return;
+    }
     let total = 0;
     document.querySelectorAll('.' + groupClass + ':checked').forEach(el => {
       total += parseInt(el.value);

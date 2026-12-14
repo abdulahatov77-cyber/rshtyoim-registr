@@ -175,21 +175,18 @@ test('clinical option labels translate while persisted enum values remain Uzbek'
   }
 });
 
-test('every AHA question and answer has four-language display copy without changing score values', () => {
+test('every AHA question and answer uses four-language keys and official scores', () => {
   const source = fs.readFileSync(path.join(root, 'js/calculators.js'), 'utf8');
   const aha = source.split('openAHA(targetInputId) {')[1].split('// ==================== GRACE SCORE')[0];
-  const normalize = value => value.replace(/[‘’ʻʼ`]/g, "'").replace(/\s+/g, ' ').trim();
-  const sourceIndex = new Map(Object.entries(catalog.uz).map(([key, value]) => [normalize(value), key]));
-  const strings = [
-    ...[...aha.matchAll(/title: "([^"]+)"/g)].map(match => match[1]),
-    ...[...aha.matchAll(/text:"([^"]+)"/g)].map(match => match[1])
-  ];
-  assert.equal(strings.filter(value => /^\d+\./.test(value)).length, 10);
-  for (const value of strings) {
-    const key = sourceIndex.get(normalize(value));
-    assert.ok(key, `AHA translation missing: ${value}`);
-    for (const lang of ['ru', 'en', 'kk']) assert.ok(catalog[lang][key], `${lang}: ${key}`);
+  const keys = [...aha.matchAll(/t\('(aha2\.[^']+)'\)/g)].map(match => match[1]);
+  assert.equal(keys.filter(key => /^aha2\.q\d+$/.test(key)).length, 11);
+  for (const key of keys) {
+    for (const lang of ['uz', 'ru', 'en', 'kk']) assert.ok(catalog[lang][key], `${lang}: ${key}`);
   }
+  const maxTotal = [...aha.matchAll(/\{ id: 'a\d+'[\s\S]*?\]\}/g)]
+    .map(block => Math.max(...[...block[0].matchAll(/val:(\d+)/g)].map(match => Number(match[1]))))
+    .reduce((sum, value) => sum + value, 0);
+  assert.equal(maxTotal, 18);
   assert.match(aha, /value="\$\{opt\.val\}"/);
 });
 
@@ -206,7 +203,7 @@ test('AHA risk band labels localize without changing score thresholds', () => {
     };
     vm.createContext(runtime);
     vm.runInContext(fs.readFileSync(path.join(root, 'js/calculators.js'), 'utf8') + '\nthis.calc = Calculators;', runtime);
-    for (const [value, band] of [[6, 'low'], [7, 'medium'], [13, 'medium'], [14, 'high']]) {
+    for (const [value, band] of [[2, 'none'], [3, 'low'], [8, 'low'], [9, 'high']]) {
       score = value;
       runtime.calc.updateTotal('aha-radio');
       assert.ok(totalEl.innerHTML.includes(`${value} (${catalog[lang][`risk.${band}`]})`));
