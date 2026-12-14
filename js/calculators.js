@@ -63,7 +63,7 @@ const Calculators = {
       if (groupClass === 'aha-radio') {
         let level = '';
         let color = '';
-        if (total < 3) { level = ` (${t('risk.none')})`; color = "text-green-600"; }
+        if (total < 3) { level = ` (${t('risk.ahaNone')})`; color = "text-green-600"; }
         else if (total <= 8) { level = ` (${t('risk.low')})`; color = "text-amber-500"; }
         else { level = ` (${t('risk.high')})`; color = "text-red-600"; }
         totalEl.innerHTML = `<span class="${color}">${total}${level}</span>`;
@@ -145,6 +145,32 @@ const Calculators = {
     setTimeout(() => this.updateTotal('gcs-radio'), 50);
   },
 
+  // 1-savol (yosh) va 7-savol (tana vazni) forma 1-qadamidagi pasport ma'lumotlaridan avtomatik tanlanadi
+  _ahaAutoFill() {
+    const page = (typeof location !== 'undefined' && /infarkt/.test(location.hash || ''))
+      ? (typeof InfarktYangiPage !== 'undefined' ? InfarktYangiPage : null)
+      : (typeof InsultYangiPage !== 'undefined' ? InsultYangiPage : null);
+    const d = (page && page._data) || {};
+    const pick = (name, idx) => {
+      const radios = document.querySelectorAll(`.aha-radio[name="${name}"]`);
+      if (!radios[idx]) return;
+      radios.forEach((r, i) => { r.checked = i === idx; r.disabled = true; });
+      const box = radios[0].closest('.bg-white');
+      const h = box && box.querySelector('h4');
+      if (h && !h.querySelector('.aha-auto')) h.insertAdjacentHTML('beforeend', ` <span class="aha-auto text-xs font-semibold text-emerald-600">(${t('aha2.auto')})</span>`);
+    };
+    const birth = d.tugilgan_sana ? new Date(d.tugilgan_sana) : null;
+    if (birth && !isNaN(birth)) {
+      const now = new Date();
+      let age = now.getFullYear() - birth.getFullYear();
+      const m = now.getMonth() - birth.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
+      pick('a1', age < 30 ? 0 : age < 40 ? 1 : age < 50 ? 2 : age < 60 ? 3 : 4);
+    }
+    const vazn = parseFloat(d.vazn), boy = parseFloat(d.boy);
+    if (vazn > 0 && boy > 0) pick('a7', vazn > boy - 100 ? 1 : 0);
+  },
+
   openAHA(targetInputId) {
     this._currentInputId = targetInputId;
     const questions = [
@@ -219,6 +245,7 @@ const Calculators = {
     html += `</div>`;
 
     this.openModal(t('aha.questionnaireTitle'), html, `Calculators.saveResult('aha-radio')`);
+    this._ahaAutoFill();
     setTimeout(() => this.updateTotal('aha-radio'), 50);
   },
 
