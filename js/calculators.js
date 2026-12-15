@@ -148,7 +148,7 @@ const Calculators = {
     const n = Number(total);
     if (!Number.isFinite(n) || n < 0 || n > 18) return null;
     if (n < 3) return { key: 'risk.ahaNone', color: 'text-green-600' };
-    if (n <= 8) return { key: 'risk.low', color: 'text-amber-500' };
+    if (n <= 8) return { key: 'risk.medium', color: 'text-amber-500' };
     return { key: 'risk.high', color: 'text-red-600' };
   },
 

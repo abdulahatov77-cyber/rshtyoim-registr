@@ -1993,7 +1993,7 @@ ${isOtk ? `<b>O'TKAZISH</b>
     const n = Number(v);
     if (v == null || v === '' || !Number.isFinite(n)) return dash;
     if (n < 0 || n > 18) return String(v);
-    return n < 3 ? `${n} (xavf mavjud emas)` : n <= 8 ? `${n} (past xavf)` : `${n} (yuqori xavf)`;
+    return n < 3 ? `${n} (xavf mavjud emas)` : n <= 8 ? `${n} (o'rta xavf)` : `${n} (yuqori xavf)`;
   },
 
   buildMessage(patient, type) {
