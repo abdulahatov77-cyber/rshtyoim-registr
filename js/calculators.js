@@ -61,11 +61,9 @@ const Calculators = {
     const totalEl = document.getElementById('calc-total');
     if (totalEl) {
       if (groupClass === 'aha-radio') {
-        let level = '';
-        let color = '';
-        if (total < 3) { level = ` (${t('risk.ahaNone')})`; color = "text-green-600"; }
-        else if (total <= 8) { level = ` (${t('risk.low')})`; color = "text-amber-500"; }
-        else { level = ` (${t('risk.high')})`; color = "text-red-600"; }
+        const lv = this.ahaLevel(total);
+        const level = lv ? ` (${t(lv.key)})` : '';
+        const color = lv ? lv.color : '';
         totalEl.innerHTML = `<span class="${color}">${total}${level}</span>`;
       } else {
         totalEl.textContent = total;
@@ -143,6 +141,20 @@ const Calculators = {
 
     this.openModal(t('gcs.title'), html, `Calculators.saveResult('gcs-radio')`);
     setTimeout(() => this.updateTotal('gcs-radio'), 50);
+  },
+
+  // Savolnoma (Buyruq №65): 0–2 xavf yo'q, 3–8 past, 9+ yuqori
+  ahaLevel(total) {
+    const n = Number(total);
+    if (!Number.isFinite(n) || n < 0 || n > 18) return null;
+    if (n < 3) return { key: 'risk.ahaNone', color: 'text-green-600' };
+    if (n <= 8) return { key: 'risk.low', color: 'text-amber-500' };
+    return { key: 'risk.high', color: 'text-red-600' };
+  },
+
+  ahaText(total) {
+    const lv = this.ahaLevel(total);
+    return `${t('calc.points', { count: total })}${lv ? ` (${t(lv.key)})` : ''}`;
   },
 
   // 1-savol (yosh) va 7-savol (tana vazni) forma 1-qadamidagi pasport ma'lumotlaridan avtomatik tanlanadi

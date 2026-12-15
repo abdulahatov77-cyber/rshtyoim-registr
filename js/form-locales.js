@@ -73,6 +73,7 @@
 ["aha2.q11o1","Ha, oshgan","Да, повышен","Yes, raised","Awa, kóterilgen"],
 ["risk.ahaNone","Xavf mavjud emas","Риск отсутствует","No risk","Qáwip joq"],
 ["aha2.auto","pasportdan avtomatik","из паспортных данных автоматически","automatically from passport data","pasportdan avtomatik"],
+["validation.ahaRange","Savolnoma bali 0 dan 18 gacha butun son bo'lishi kerak","Балл опросника должен быть целым числом от 0 до 18","Questionnaire score must be a whole number from 0 to 18","Sorawnama balı 0 den 18 ge shekemgi pútin san bolıwı kerek"],
 ["aha2.answerAll","Barcha 11 ta savolga javob bering","Ответьте на все 11 вопросов","Answer all 11 questions","Barlıq 11 sorawǵa juwap beriń"],
 ["card.aha2","Savolnoma bali","Балл опросника (цереброваскулярный риск)","Cerebrovascular questionnaire score","Serebrovaskulyar sorawnama balı"],
 ["aha.q1","1. Arterial bosim oshganmi (140/90) yoki bosim tushiruvchi dori ichasizmi?","1. Повышалось ли артериальное давление (140/90) или принимаете ли вы препараты для его снижения?","1. Have you had high blood pressure (140/90), or do you take blood-pressure medication?","1. Arterial basımıńız joqarı boldı ma (140/90) yamasa basımdı túsiretuǵın dári ishesiz be?"],
