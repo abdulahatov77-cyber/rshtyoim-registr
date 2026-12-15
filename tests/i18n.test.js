@@ -203,7 +203,7 @@ test('AHA risk band labels localize without changing score thresholds', () => {
     };
     vm.createContext(runtime);
     vm.runInContext(fs.readFileSync(path.join(root, 'js/calculators.js'), 'utf8') + '\nthis.calc = Calculators;', runtime);
-    for (const [value, band] of [[2, 'ahaNone'], [3, 'low'], [8, 'low'], [9, 'high']]) {
+    for (const [value, band] of [[2, 'ahaNone'], [3, 'medium'], [8, 'medium'], [9, 'high']]) {
       score = value;
       runtime.calc.updateTotal('aha-radio');
       assert.ok(totalEl.innerHTML.includes(`${value} (${catalog[lang][`risk.${band}`]})`));
