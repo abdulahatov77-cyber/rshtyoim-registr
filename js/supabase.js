@@ -1988,6 +1988,14 @@ ${isOtk ? `<b>O'TKAZISH</b>
     return json;
   },
 
+  // Savolnoma balli: "10 (yuqori xavf)" — 0–2 xavf yo'q, 3–8 past, 9+ yuqori
+  ahaMatn(v, dash) {
+    const n = Number(v);
+    if (v == null || v === '' || !Number.isFinite(n)) return dash;
+    if (n < 0 || n > 18) return String(v);
+    return n < 3 ? `${n} (xavf mavjud emas)` : n <= 8 ? `${n} (past xavf)` : `${n} (yuqori xavf)`;
+  },
+
   buildMessage(patient, type) {
     // Telegram HTML da xavfli belgilarni tozalash
     const tesc = s => s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : '';
@@ -2075,7 +2083,7 @@ ${genderIcon} <b>Bemor:</b> ${tesc(patient.fio) || dash}, ${age} yosh, ${tesc(pa
 ${e.red} <b>${tesc(patient.infarkt_turi) || dash}</b>
 ${e.stetho} <b>Killip:</b> ${tesc(killip) || dash}${graceLine}
 ${e.pill} <b>Muolaja:</b> ${tesc(patient.muolaja_turi) || dash}${kagLine}
-${e.chart} <b>Savolnoma bali:</b> ${patient.aha_bali ?? dash}
+${e.chart} <b>Savolnoma bali:</b> ${Telegram.ahaMatn(patient.aha_bali, dash)}
 ${e.clock} <b>Simptom:</b> ${tesc(patient.simptom_vaqt) || dash}
 ${e.clock2} <b>Qabul:</b> ${qabul}
 ${e.line}${kritik}`;
@@ -2122,7 +2130,7 @@ ${genderIcon} <b>Bemor:</b> ${tesc(patient.fio) || dash}, ${age} yosh, ${tesc(pa
 🚑 <b>Murojaat yo'li:</b> ${murojaat}${yuborgan}
 ${e.stetho} <b>Insult turi:</b> ${tesc(patient.insult_turi) || dash}
 ${e.chart} <b>NIHSS/GCS:</b> ${nihss} / ${gcs}
-${e.clip} <b>Savolnoma bali:</b> ${patient.aha_bali ?? dash}${msktAngioLine}${aspectsLine}
+${e.clip} <b>Savolnoma bali:</b> ${Telegram.ahaMatn(patient.aha_bali, dash)}${msktAngioLine}${aspectsLine}
 ${e.clock} <b>Simptom:</b> ${tesc(patient.simptom_vaqt) || dash}
 ${e.inj} <b>Muolaja:</b> ${tesc(patient.muolaja_turi) || dash}
 ${e.clock2} <b>Qabul:</b> ${qabul}
