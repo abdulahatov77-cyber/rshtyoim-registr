@@ -1,6 +1,6 @@
 -- INSULT NAZORAT bot bazasi (loyiha ickdhwngnndnedxpdgbj): dori tayinlash, eslatmalar, shifokor xabarlari, bemor javoblari.
 -- Registr bu jadvallarga faqat registr_nazorat(p_kalit, ...) orqali (maxfiy kalit bilan) yozadi/o'qiydi.
--- Bot (service_role) faqat bot_navbat_ol / bot_xabar_natija / bot_dori_javob funksiyalarini chaqiradi.
+-- Bot (service_role) faqat bot_navbat_ol / bot_xabar_natija / bot_dori_javob / bot_dorilarim / bot_savol_saqla funksiyalarini chaqiradi.
 
 create or replace function public.vaqtlar_togri(v text[]) returns boolean
 language sql immutable as $$
@@ -64,16 +64,59 @@ begin
 end $$;
 revoke all on function public._registr_kalit_tekshir(text) from public, anon, authenticated;
 
--- Registr Edge Function uchun yagona kirish nuqtasi
+-- Bemor savollari (bot «❓ Shifokorga savol») va shifokor javobi
+create table if not exists public.bemor_savol (
+  id uuid primary key default gen_random_uuid(),
+  registr_id uuid not null references public.insult_bemorlar(registr_id) on delete cascade,
+  matn text not null check (length(btrim(matn)) between 1 and 1000),
+  chat_id bigint not null,
+  created_at timestamptz not null default now(),
+  javob_xabar_id uuid references public.bot_xabar(id) on delete set null,
+  javob_vaqt timestamptz,
+  javob_bergan_id uuid,
+  javob_bergan_fio text
+);
+create index if not exists bemor_savol_registr_idx on public.bemor_savol (registr_id, created_at desc);
+create index if not exists bemor_savol_ochiq_idx on public.bemor_savol (created_at desc) where javob_vaqt is null;
+alter table public.bemor_savol enable row level security;
+revoke all on public.bemor_savol from anon, authenticated;
+
+-- Bot: bemor savolini saqlaydi (faqat bog'langan chat; sutkasiga 10 tagacha)
+create or replace function public.bot_savol_saqla(p_chat_id bigint, p_matn text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare b public.insult_bemorlar; n int; m text := btrim(coalesce(p_matn, ''));
+begin
+  select * into b from public.insult_bemorlar where telegram_chat_id = p_chat_id;
+  if b.id is null then return jsonb_build_object('ok', false, 'sabab', 'bog_lanmagan'); end if;
+  if length(m) < 1 then return jsonb_build_object('ok', false, 'sabab', 'bosh'); end if;
+  if length(m) > 1000 then return jsonb_build_object('ok', false, 'sabab', 'uzun'); end if;
+  select count(*) into n from public.bemor_savol where registr_id = b.registr_id and created_at > now() - interval '24 hours';
+  if n >= 10 then return jsonb_build_object('ok', false, 'sabab', 'limit'); end if;
+  insert into public.bemor_savol (registr_id, matn, chat_id) values (b.registr_id, m, p_chat_id);
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.bot_savol_saqla(bigint, text) from public, anon, authenticated;
+grant execute on function public.bot_savol_saqla(bigint, text) to service_role;
+
+-- Registr kirish nuqtasi: savollar qo'shildi (holat ichida, savol_javob, savollar_ochiq)
 create or replace function public.registr_nazorat(p_kalit text, p_amal text, p_data jsonb)
 returns jsonb language plpgsql security definer set search_path = public, extensions as $$
 declare
-  v_reg uuid := (p_data->>'registr_id')::uuid;
+  v_reg uuid := nullif(p_data->>'registr_id', '')::uuid;
   b public.insult_bemorlar;
+  s public.bemor_savol;
   v_id uuid;
   v_vaqtlar text[];
 begin
   perform public._registr_kalit_tekshir(p_kalit);
+
+  if p_amal = 'savollar_ochiq' then
+    return jsonb_build_object('savollar', coalesce((
+      select jsonb_agg(jsonb_build_object('id', q.id, 'registr_id', q.registr_id, 'matn', q.matn, 'created_at', q.created_at)
+                       order by q.created_at desc)
+        from (select * from public.bemor_savol where javob_vaqt is null order by created_at desc limit 500) q), '[]'::jsonb));
+  end if;
+
   select * into b from public.insult_bemorlar where registr_id = v_reg;
 
   if p_amal = 'holat' then
@@ -88,7 +131,10 @@ begin
                                'holat', x.holat, 'yuborilgan_vaqt', x.yuborilgan_vaqt, 'javob', x.javob, 'javob_vaqt', x.javob_vaqt,
                                'yaratgan_fio', x.yaratgan_fio) order by x.reja_vaqt desc)
                             from (select * from public.bot_xabar where registr_id = v_reg and holat <> 'bekor'
-                                  order by reja_vaqt desc limit 60) x), '[]'::jsonb));
+                                  order by reja_vaqt desc limit 60) x), '[]'::jsonb),
+      'savollar', coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'matn', q.matn, 'created_at', q.created_at,
+                               'javob_vaqt', q.javob_vaqt, 'javob_bergan_fio', q.javob_bergan_fio) order by q.created_at desc)
+                            from (select * from public.bemor_savol where registr_id = v_reg order by created_at desc limit 60) q), '[]'::jsonb));
   end if;
 
   if b.id is null then raise exception 'Bemor bot bazasida yo''q' using errcode = 'P0002'; end if;
@@ -118,6 +164,24 @@ begin
     insert into public.bot_xabar (registr_id, turi, matn, yaratgan_id, yaratgan_fio)
     values (v_reg, 'shifokor', btrim(p_data->>'matn'), (p_data->>'yuboruvchi_id')::uuid, p_data->>'yuboruvchi_fio')
     returning id into v_id;
+    return jsonb_build_object('ok', true, 'id', v_id);
+  end if;
+
+  if p_amal = 'savol_javob' then
+    if b.telegram_chat_id is null then return jsonb_build_object('ok', false, 'sabab', 'bog_lanmagan'); end if;
+    select * into s from public.bemor_savol
+     where id = (p_data->>'savol_id')::uuid and registr_id = v_reg for update;
+    if s.id is null then return jsonb_build_object('ok', false, 'sabab', 'topilmadi'); end if;
+    if s.javob_vaqt is not null then return jsonb_build_object('ok', false, 'sabab', 'javob_berilgan'); end if;
+    insert into public.bot_xabar (registr_id, turi, matn, yaratgan_id, yaratgan_fio)
+    values (v_reg, 'shifokor',
+            left('❓ Savolingiz: ' || left(s.matn, 200) || case when length(s.matn) > 200 then '…' else '' end
+                 || E'\n\n' || btrim(p_data->>'matn'), 1000),
+            (p_data->>'yuboruvchi_id')::uuid, p_data->>'yuboruvchi_fio')
+    returning id into v_id;
+    update public.bemor_savol set javob_xabar_id = v_id, javob_vaqt = now(),
+           javob_bergan_id = (p_data->>'yuboruvchi_id')::uuid, javob_bergan_fio = p_data->>'yuboruvchi_fio'
+     where id = s.id;
     return jsonb_build_object('ok', true, 'id', v_id);
   end if;
 

@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Supabase Edge Function: insult-bot-nazorat
-// Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, holat/javoblarni o'qish.
+// Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, bemor savoliga javob, holat/javoblarni o'qish.
+// «Javob kutayotgan savollar» sahifasi: amal 'savollar' — faqat foydalanuvchi RLS orqali ko'ra oladigan bemorlarning savollari.
 //  - JWT majburiy. Ko'rish: foydalanuvchi insult_qabul yozuvini RLS orqali ko'ra olsa (shifokor, admin, rahbar, super admin).
 //  - Yozish: insult_nazorat_yozish_ruxsat() — faqat Shifokor (o'z muassasasi) va super admin.
 //  - Bot bazasiga ulanish: yopiq bot_ulanish jadvali + registr_nazorat(p_kalit, ...) (service_role kaliti kerak emas).
@@ -21,7 +22,8 @@ const json = (status: number, body: unknown) =>
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VAQT_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor']);
+const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob']);
+const JAVOB_MAX = 750; // savol iqtibosi bilan birga Telegram xabari 1000 belgidan oshmasin
 
 const matn = (v: unknown, max: number) => (typeof v === 'string' ? v.trim() : '').slice(0, max + 1);
 
@@ -43,7 +45,54 @@ function tekshir(amal: string, b: any): string | null {
     const m = matn(b.matn, 1000);
     if (!m || m.length > 1000) return 'Xabar matnini kiriting (1000 belgigacha)';
   }
+  if (amal === 'savol_javob') {
+    if (!UUID_RE.test(String(b.savol_id || ''))) return 'Savol identifikatori noto\'g\'ri';
+    const m = matn(b.matn, JAVOB_MAX);
+    if (!m || m.length > JAVOB_MAX) return `Javob matnini kiriting (${JAVOB_MAX} belgigacha)`;
+  }
   return null;
+}
+
+const serviceDb = () => createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+async function botSozlama(db: any) {
+  const { data: cfg } = await db.from('bot_ulanish').select('url, anon_key, kalit').eq('id', 1).maybeSingle();
+  return cfg?.url && cfg?.anon_key && cfg?.kalit ? cfg : null;
+}
+
+function botRpc(cfg: any, amal: string, p_data: unknown) {
+  return fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat`, {
+    method: 'POST',
+    headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_kalit: cfg.kalit, p_amal: amal, p_data }),
+  });
+}
+
+// Javob kutayotgan savollar: bot bazasidagi ochiq savollar → foydalanuvchi RLS orqali ko'ra oladigan bemorlargagina
+async function savollarRoyxati(userDb: any) {
+  const cfg = await botSozlama(serviceDb());
+  if (!cfg) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+  let resp: Response;
+  try { resp = await botRpc(cfg, 'savollar_ochiq', {}); } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    console.error('Bot bazasi xatosi savollar', resp.status, (await resp.text()).slice(0, 300));
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const ochiq: any[] = ((await resp.json())?.savollar || []).filter((q: any) => UUID_RE.test(String(q?.registr_id || '')));
+  const ids = [...new Set(ochiq.map((q) => q.registr_id))];
+  const bemorlar = new Map<string, any>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await userDb.from('insult_qabul').select('id, kt_no, fio, muassasa').in('id', ids.slice(i, i + 100));
+    if (error) return json(500, { error: 'Bemorlarni o\'qib bo\'lmadi' });
+    for (const b of data || []) bemorlar.set(b.id, b);
+  }
+  const savollar = ochiq.filter((q) => bemorlar.has(q.registr_id)).map((q) => {
+    const b = bemorlar.get(q.registr_id);
+    return { id: q.id, matn: q.matn, created_at: q.created_at, bemor_id: b.id, kt_no: b.kt_no, fio: b.fio, muassasa: b.muassasa };
+  });
+  return json(200, { savollar, soni: savollar.length });
 }
 
 Deno.serve(async (req: Request) => {
@@ -57,13 +106,15 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json(400, { error: 'Noto\'g\'ri so\'rov' }); }
   const id = String(body?.id || '');
   const amal = String(body?.amal || '');
-  if (!UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
-  if (amal !== 'holat' && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
+  if (amal !== 'holat' && amal !== 'savollar' && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
+  if (amal !== 'savollar' && !UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
 
   // 1) Foydalanuvchi va ruxsat
   const userDb = createClient(SUPABASE_URL, SUPABASE_ANON, { global: { headers: { Authorization: auth } } });
   const { data: u, error: uErr } = await userDb.auth.getUser();
   if (uErr || !u?.user) return json(401, { error: 'Sessiya muddati tugagan, qayta kiring' });
+
+  if (amal === 'savollar') return savollarRoyxati(userDb);
   const { data: korinadi, error: kErr } = await userDb.from('insult_qabul').select('id').eq('id', id).maybeSingle();
   if (kErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
   if (!korinadi) return json(403, { error: 'Bu bemorni ko\'rishga ruxsatingiz yo\'q' });
@@ -81,9 +132,9 @@ Deno.serve(async (req: Request) => {
   }
 
   // 2) Bot bazasi sozlamasi (faqat server o'qiydi)
-  const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
-  const { data: cfg } = await db.from('bot_ulanish').select('url, anon_key, kalit').eq('id', 1).maybeSingle();
-  if (!cfg?.url || !cfg?.anon_key || !cfg?.kalit) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+  const db = serviceDb();
+  const cfg = await botSozlama(db);
+  if (!cfg) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
 
   let fio: string | null = null;
   if (YOZISH.has(amal)) {
@@ -101,16 +152,15 @@ Deno.serve(async (req: Request) => {
     p_data.tayinlov_id = body.tayinlov_id;
   } else if (amal === 'xabar_yubor') {
     p_data.matn = matn(body.matn, 1000);
+  } else if (amal === 'savol_javob') {
+    p_data.savol_id = body.savol_id;
+    p_data.matn = matn(body.matn, JAVOB_MAX);
   }
 
   // 3) Bot bazasiga so'rov
   let resp: Response;
   try {
-    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat`, {
-      method: 'POST',
-      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_kalit: cfg.kalit, p_amal: amal, p_data }),
-    });
+    resp = await botRpc(cfg, amal, p_data);
   } catch (_e) {
     return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
   }
@@ -125,6 +175,7 @@ Deno.serve(async (req: Request) => {
   if (amal === 'holat') return json(200, { ...natija, yoza_oladi: yozaOladi });
   if (natija?.ok) return json(200, natija);
   if (natija?.sabab === 'bog_lanmagan') return json(409, { code: 'not_linked', error: 'Bemorning Telegrami hali bog\'lanmagan' });
-  if (natija?.sabab === 'topilmadi') return json(404, { error: 'Tayinlov topilmadi yoki allaqachon bekor qilingan' });
+  if (natija?.sabab === 'javob_berilgan') return json(409, { code: 'answered', error: 'Bu savolga allaqachon javob berilgan' });
+  if (natija?.sabab === 'topilmadi') return json(404, { error: amal === 'savol_javob' ? 'Savol topilmadi' : 'Tayinlov topilmadi yoki allaqachon bekor qilingan' });
   return json(502, { error: 'Amalni bajarib bo\'lmadi' });
 });

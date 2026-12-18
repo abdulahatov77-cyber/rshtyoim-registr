@@ -977,6 +977,10 @@ const DB = {
     throw err;
   },
 
+  async insultSavollar() {
+    return this.insultNazorat(null, 'savollar');
+  },
+
   async insultNazorat(id, amal, extra = {}) {
     const { data, error } = await getSupabase().functions.invoke('insult-bot-nazorat', { body: { id, amal, ...extra } });
     if (!error) return data;

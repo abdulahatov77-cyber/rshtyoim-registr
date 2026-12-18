@@ -39,3 +39,14 @@ Bemor boshqa muassasaga o'tkazilsa, yangi muassasada yangi yozuv (boshqa id) och
 - Edge Function `insult-bot-nazorat` → bot bazasidagi `registr_nazorat(p_kalit, p_amal, p_data)` (sxema: `bot-db-nazorat.sql`).
 - Bot (Render) har 30 soniyada `bot_navbat_ol()` ni chaqiradi: vaqti kelgan dori eslatmalarini yaratadi (Toshkent vaqti,
   2 soatdan eski eslatma yuborilmaydi) va yuboradi; tugma bosilganda `bot_dori_javob()`. Bot o'zidan dori tavsiya qilmaydi.
+
+## Bemor savoli («❓ Shifokorga savol»)
+- Botda «❓ Shifokorga savol» tugmasi: bemor savolini bitta xabarda yozadi (15 daqiqa kutiladi, faqat matn,
+  1000 belgigacha, sutkasiga 10 tagacha). Savol bot bazasidagi `bemor_savol` jadvaliga `bot_savol_saqla()` orqali tushadi.
+  Bot tibbiy savolga o'zi javob bermaydi; shoshilinch holatda 103 ga qo'ng'iroq qilishni eslatadi.
+- Registrda: menyuda «Savollar» (javob kutayotganlar soni bilan) — `insult-bot-nazorat` amal `savollar`; ro'yxat
+  foydalanuvchi RLS bo'yicha ko'ra oladigan bemorlar bilan cheklanadi. «Kartani ochish» → kartaning «💊 Nazorat» tabi.
+- Kartada savollar sariq qatorda; «Javob yozish» → amal `savol_javob` (750 belgigacha). Javob bemorga
+  «👨‍⚕️ Shifokoringizdan xabar: ❓ Savolingiz: … + javob» ko'rinishida boradi; savol «Javob berildi» bo'ladi.
+  Javob yozish huquqi dori tayinlash bilan bir xil (Shifokor — o'z muassasasi, super admin).
+- Yangi menyu tugmasi bemorga `/start` bosilgandan keyin ko'rinadi.
