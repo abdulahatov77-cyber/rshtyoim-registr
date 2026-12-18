@@ -977,6 +977,16 @@ const DB = {
     throw err;
   },
 
+  async insultNazorat(id, amal, extra = {}) {
+    const { data, error } = await getSupabase().functions.invoke('insult-bot-nazorat', { body: { id, amal, ...extra } });
+    if (!error) return data;
+    let body = null;
+    try { body = await error.context.json(); } catch (e) { /* tarmoq xatosi */ }
+    const err = new Error((body && body.error) || t('bot.networkError'));
+    err.code = body && body.code;
+    throw err;
+  },
+
   async insultList(filters = {}) {
     const cols = filters.allCols ? '*' : DB._LIST_COLS_INS;
     const pageSize = filters.pageSize || 50;
