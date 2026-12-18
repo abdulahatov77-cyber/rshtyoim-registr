@@ -2443,7 +2443,9 @@ const BemorKartaPage = {
         <div class="mb-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
           <div><label class="form-label">${t('nz.drugName')}</label><input id="nz-dori" class="${inp}" maxlength="120"></div>
           <div><label class="form-label">${t('nz.dose')}</label><input id="nz-doza" class="${inp}" maxlength="60" placeholder="100 mg"></div>
-          <div><label class="form-label">${t('nz.times')}</label><input id="nz-vaqt" class="${inp}" placeholder="08:00"></div>
+          <div><label class="form-label">${t('nz.time1')}</label><input id="nz-vaqt1" type="time" class="${inp}"></div>
+          <div><label class="form-label">${t('nz.time2')}</label><input id="nz-vaqt2" type="time" class="${inp}"></div>
+          <div><label class="form-label">${t('nz.time3')}</label><input id="nz-vaqt3" type="time" class="${inp}"></div>
           <div><label class="form-label">${t('nz.days')}</label><input id="nz-kun" type="number" min="1" max="365" class="${inp}" value="30"></div>
           <div><label class="form-label">${t('nz.start')}</label><input id="nz-sana" type="date" class="${inp}" value="${bugun}"></div>
           <div style="grid-column:1/-1"><label class="form-label">${t('nz.note')}</label><input id="nz-izoh" class="${inp}" maxlength="300"></div>
@@ -2491,9 +2493,13 @@ const BemorKartaPage = {
 
   async nzDoriSaqla() {
     const v = (id) => (document.getElementById(id)?.value || '').trim();
-    const vaqtlar = v('nz-vaqt').split(/[,;\s]+/).filter(Boolean).map(x => /^\d:\d\d$/.test(x) ? '0' + x : x);
+    const vaqtlar = [...new Set(['nz-vaqt1', 'nz-vaqt2', 'nz-vaqt3'].map(id => v(id).slice(0, 5)).filter(x => /^\d\d:\d\d$/.test(x)))];
+    const kunlar = Number(v('nz-kun'));
+    if (!v('nz-dori') || !v('nz-doza')) { showToast(t('nz.errNameDose'), 'error', 6000); return; }
+    if (!vaqtlar.length) { showToast(t('nz.errTime'), 'error', 6000); return; }
+    if (!Number.isInteger(kunlar) || kunlar < 1 || kunlar > 365) { showToast(t('nz.errDays'), 'error', 6000); return; }
     const ok = await BemorKartaPage._nzAmal('dori_qosh', {
-      dori_nomi: v('nz-dori'), doza: v('nz-doza'), vaqtlar, kunlar: Number(v('nz-kun')),
+      dori_nomi: v('nz-dori'), doza: v('nz-doza'), vaqtlar, kunlar,
       boshlanish: v('nz-sana') || null, izoh: v('nz-izoh') || null,
     }, 'nz-dori-btn');
     if (ok) { showToast(t('nz.saved'), 'success'); BemorKartaPage.loadTab(8); }
