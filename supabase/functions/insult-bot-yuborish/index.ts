@@ -4,14 +4,13 @@
 //  - JWT majburiy; ruxsat registr bazasidagi insult_bot_ruxsat() orqali tekshiriladi
 //  - ma'lumot serverda, bemor id bo'yicha o'qiladi (brauzer yuborgan ma'lumotga ishonilmaydi)
 //  - takroriy yuborish: insult_bot_yuborish.qabul_id (PK) + bot bazasida registr_id UNIQUE
-//  - bot bazasi kaliti faqat shu funksiya muhit o'zgaruvchilarida (BOT_SUPABASE_URL, BOT_SUPABASE_SERVICE_KEY)
+//  - bot bazasiga ulanish sozlamasi registr bazasidagi yopiq bot_ulanish jadvalida (faqat service_role o'qiydi);
+//    bot bazasiga yozish maxfiy kalit bilan himoyalangan qabul_registrdan() funksiyasi orqali (service_role kaliti kerak emas)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const BOT_URL = (Deno.env.get('BOT_SUPABASE_URL') || '').replace(/\/+$/, '');
-const BOT_KEY = Deno.env.get('BOT_SUPABASE_SERVICE_KEY') || '';
 const BOT_USERNAME = 'INSULTNAZORAT';
 const KOD_MUDDATI_KUN = 3;
 const JARAYON_MUDDATI_MS = 2 * 60 * 1000;
@@ -92,9 +91,9 @@ Deno.serve(async (req: Request) => {
   if (rErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
   if (!ruxsat) return json(403, { error: 'Bu bemorni botga yuborishga ruxsatingiz yo\'q' });
 
-  if (!BOT_URL || !BOT_KEY) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
-
   const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+  const { data: cfg } = await db.from('bot_ulanish').select('url, anon_key, kalit').eq('id', 1).maybeSingle();
+  if (!cfg?.url || !cfg?.anon_key || !cfg?.kalit) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
 
   // 2) Yuborishni "band qilish": bir vaqtda ikki marta bosilsa ham faqat bittasi o'tadi
   const hozir = new Date().toISOString();
@@ -127,13 +126,10 @@ Deno.serve(async (req: Request) => {
   const muddat = new Date(Date.now() + KOD_MUDDATI_KUN * 86400000).toISOString();
   let resp: Response;
   try {
-    resp = await fetch(`${BOT_URL}/rest/v1/insult_bemorlar?on_conflict=registr_id`, {
+    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/qabul_registrdan`, {
       method: 'POST',
-      headers: {
-        apikey: BOT_KEY, Authorization: `Bearer ${BOT_KEY}`, 'Content-Type': 'application/json',
-        Prefer: 'resolution=ignore-duplicates,return=representation',
-      },
-      body: JSON.stringify(botPayload(p, u.user.id, await sha256(kod), muddat)),
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit, p_data: botPayload(p, u.user.id, await sha256(kod), muddat) }),
     });
   } catch (_e) {
     return await xato('Bot bazasiga ulanib bo\'lmadi (internet yoki server xatosi). Qayta urinib ko\'ring.');
@@ -143,11 +139,11 @@ Deno.serve(async (req: Request) => {
     console.error('Bot bazasi xatosi', resp.status, t);
     return await xato(`Bot bazasi xatosi (${resp.status})`);
   }
-  const qator = await resp.json();
+  const natija = await resp.json();
   const vaqt = new Date().toISOString();
   await db.from('insult_bot_yuborish').update({ status: 'yuborilgan', yuborilgan_vaqt: vaqt, xato_matn: null, updated_at: vaqt }).eq('qabul_id', id);
 
-  if (!Array.isArray(qator) || qator.length === 0) {
+  if (!natija?.created) {
     // bot bazasida allaqachon bor edi (registr holati yo'qolgan bo'lsa ham takror yaratilmaydi)
     return json(409, { code: 'already_sent', error: 'Bu bemor avval yuborilgan', yuborilgan_vaqt: vaqt });
   }

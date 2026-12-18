@@ -23,3 +23,10 @@ revoke all on public.insult_bemorlar from anon, authenticated;
 
 -- Bot /start KOD kelganda chaqiradi (service_role kaliti bilan): kod bir marta va 3 kun amal qiladi.
 -- bogla_telegram(kod, chat_id) -> {"ok":true,"registr_id":...} yoki {"ok":false,"sabab":...}
+
+-- ===== Registrdan qabul qilish (service_role kaliti registrda saqlanmaydi) =====
+-- create table public.registr_kalit (id int primary key default 1 check (id=1), kalit_hash text not null);
+-- alter table public.registr_kalit enable row level security;
+-- qabul_registrdan(p_kalit text, p_data jsonb): sha256(p_kalit) = registr_kalit.kalit_hash bo'lsa
+-- insult_bemorlar ga yozadi (ON CONFLICT (registr_id) DO NOTHING), {created: bool} qaytaradi.
+-- To'liq matn bot bazasida migratsiya sifatida qo'llangan (qabul_registrdan_funksiya).
