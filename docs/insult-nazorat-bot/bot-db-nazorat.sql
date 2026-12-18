@@ -188,3 +188,19 @@ revoke all on function public.bot_xabar_natija(uuid, boolean, text) from public,
 revoke all on function public.bot_dori_javob(uuid, bigint, text) from public, anon, authenticated;
 grant execute on function public.bot_navbat_ol(int), public.bot_xabar_natija(uuid, boolean, text),
   public.bot_dori_javob(uuid, bigint, text) to service_role;
+
+-- Bot «Dorilar» tugmasi: shu Telegram chatiga bog'langan bemorning faol (tugamagan) dorilari
+create or replace function public.bot_dorilarim(p_chat_id bigint)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare b public.insult_bemorlar; bugun date := (now() at time zone 'Asia/Tashkent')::date;
+begin
+  select * into b from public.insult_bemorlar where telegram_chat_id = p_chat_id;
+  if b.id is null then return jsonb_build_object('bog_langan', false); end if;
+  return jsonb_build_object('bog_langan', true, 'dorilar', coalesce((
+    select jsonb_agg(jsonb_build_object('dori_nomi', t.dori_nomi, 'doza', t.doza, 'vaqtlar', t.vaqtlar, 'izoh', t.izoh,
+             'oxirgi_kun', t.boshlanish + t.kunlar - 1, 'boshlanish', t.boshlanish) order by t.boshlanish, t.created_at)
+      from public.dori_tayinlov t
+     where t.registr_id = b.registr_id and t.faol and bugun < t.boshlanish + t.kunlar), '[]'::jsonb));
+end $$;
+revoke all on function public.bot_dorilarim(bigint) from public, anon, authenticated;
+grant execute on function public.bot_dorilarim(bigint) to service_role;
