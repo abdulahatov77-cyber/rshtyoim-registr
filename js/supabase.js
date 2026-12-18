@@ -960,6 +960,23 @@ const DB = {
 
   _LIST_COLS_INS: 'id,kt_no,fio,tugilgan_sana,tugilgan_yil,jins,viloyat,muassasa,qabul_vaqt,status,insult_turi,muolaja_turi,nihss_qabul,otkazilgan_muassasa,created_at',
 
+  // INSULT NAZORAT botiga yuborish: holat (RPC) va yuborish (Edge Function, ruxsatni server tekshiradi)
+  async insultBotHolat(id) {
+    const { data, error } = await getSupabase().rpc('get_insult_bot_holat', { p_id: id });
+    if (error) throw error;
+    return (data && data[0]) || null;
+  },
+
+  async insultBotYubor(id) {
+    const { data, error } = await getSupabase().functions.invoke('insult-bot-yuborish', { body: { id } });
+    if (!error) return data;
+    let body = null;
+    try { body = await error.context.json(); } catch (e) { /* tarmoq xatosi */ }
+    const err = new Error((body && body.error) || t('bot.networkError'));
+    err.code = body && body.code;
+    throw err;
+  },
+
   async insultList(filters = {}) {
     const cols = filters.allCols ? '*' : DB._LIST_COLS_INS;
     const pageSize = filters.pageSize || 50;

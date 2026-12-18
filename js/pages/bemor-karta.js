@@ -101,6 +101,7 @@ const BemorKartaPage = {
       } catch(e) { /* ignore */ }
       BemorKartaPage._patient = patient;
       BemorKartaPage.renderContent(patient, type);
+      if (type === 'insult') BemorKartaPage.botHolatYukla();
 
       // If we still have no nav context (arrived from dashboard/direct link),
       // load the full patient list in background and update the nav bar once ready.
@@ -259,6 +260,7 @@ const BemorKartaPage = {
               <button class="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg text-sm font-medium transition-colors flex items-center gap-2" onclick="BemorKartaPage.editPatient()">
                 ${icon('edit-3', 16)} Tahrirlash
               </button>` : ''}
+            ${type === 'insult' && p.id && !isRahbar && ['user','admin','super_admin'].includes(BemorKartaPage._profile?.role) ? `<span id="bot-yuborish-wrap">${BemorKartaPage.botTugmaHtml(null)}</span>` : ''}
             ${p.status==='active' && canEdit ?`
               <button class="px-5 py-2 bg-white text-gray-900 hover:bg-gray-50 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2" onclick="BemorKartaPage.chiqarishModal()">
                 ${icon('log-out', 16)} ${t('card.dischargeAction')}
@@ -2279,6 +2281,96 @@ const BemorKartaPage = {
       showToast(err.message, 'error');
       setLoading(btn, false);
     }
+  },
+
+  // ===== INSULT NAZORAT botiga yuborish =====
+  _botBusy: false,
+
+  botTugmaHtml(h, yuklanmoqda = false) {
+    const base = 'px-4 py-2 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2';
+    if (yuklanmoqda) {
+      return `<button class="${base} bg-white/20 text-white opacity-70 cursor-wait" disabled>${t('bot.sending')}</button>`;
+    }
+    if (h && h.status === 'yuborilgan') {
+      return `<button class="${base} bg-emerald-600/90 text-white cursor-default" disabled title="${esc(Utils.formatDateTime(h.yuborilgan_vaqt))}">✓ ${t('bot.sent')}</button>`;
+    }
+    if (h && h.status === 'xato') {
+      return `<button class="${base} bg-red-600/90 hover:bg-red-600 text-white" onclick="BemorKartaPage.botgaYuborish()" title="${esc(h.xato_matn || '')}">${t('bot.retry')}</button>`;
+    }
+    return `<button class="${base} bg-white text-purple-800 hover:bg-purple-50" onclick="BemorKartaPage.botgaYuborish()">🧠 ${t('bot.send')}</button>`;
+  },
+
+  botTugmaYangila(h, yuklanmoqda = false) {
+    const el = document.getElementById('bot-yuborish-wrap');
+    if (el) el.innerHTML = BemorKartaPage.botTugmaHtml(h, yuklanmoqda);
+  },
+
+  async botHolatYukla() {
+    const p = BemorKartaPage._patient;
+    if (!p?.id) return;
+    try {
+      BemorKartaPage._botHolat = await DB.insultBotHolat(p.id);
+      BemorKartaPage.botTugmaYangila(BemorKartaPage._botHolat);
+    } catch (e) {
+      // holat o'qib bo'lmasa tugma oddiy ko'rinishda qoladi; yuborishda server qayta tekshiradi
+    }
+  },
+
+  async botgaYuborish() {
+    const p = BemorKartaPage._patient;
+    if (!p?.id || BemorKartaPage._botBusy) return;
+    BemorKartaPage._botBusy = true;
+    BemorKartaPage.botTugmaYangila(null, true);
+    try {
+      const r = await DB.insultBotYubor(p.id);
+      BemorKartaPage._botHolat = { status: 'yuborilgan', yuborilgan_vaqt: r.yuborilgan_vaqt };
+      BemorKartaPage.botTugmaYangila(BemorKartaPage._botHolat);
+      showToast(t('bot.success'), 'success', 6000);
+      BemorKartaPage.botKodOyna(r);
+    } catch (e) {
+      if (e.code === 'already_sent') {
+        showToast(t('bot.alreadySent'), 'info', 6000);
+        await BemorKartaPage.botHolatYukla();
+      } else {
+        showToast(e.message || t('bot.networkError'), 'error', 9000);
+        await BemorKartaPage.botHolatYukla();
+        if (!BemorKartaPage._botHolat || BemorKartaPage._botHolat.status !== 'xato') {
+          BemorKartaPage._botHolat = { status: 'xato', xato_matn: e.message };
+          BemorKartaPage.botTugmaYangila(BemorKartaPage._botHolat);
+        }
+      }
+    } finally {
+      BemorKartaPage._botBusy = false;
+    }
+  },
+
+  botKodOyna(r) {
+    const old = document.getElementById('bot-kod-oyna');
+    if (old) old.remove();
+    const muddat = r.muddat ? Utils.formatDateTime(r.muddat) : '';
+    const el = document.createElement('div');
+    el.id = 'bot-kod-oyna';
+    el.innerHTML = `
+      <div class="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-[10000] p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+          <h3 class="text-lg font-bold text-gray-900 mb-2">🧠 ${t('bot.codeTitle')}</h3>
+          <p class="text-sm text-gray-600 mb-4">${t('bot.codeHelp')}</p>
+          <div class="text-center text-3xl font-mono font-bold tracking-widest text-purple-700 bg-purple-50 border border-purple-100 rounded-xl py-3 mb-2 select-all">${esc(r.kod)}</div>
+          <p class="text-xs text-gray-500 text-center mb-4">${t('bot.codeExpires', { date: esc(muddat) })}</p>
+          <p class="text-xs text-red-600 mb-4">${t('bot.codeOnce')}</p>
+          <div class="flex gap-2 justify-end">
+            <button class="btn btn-secondary" onclick="BemorKartaPage.botKodNusxa('${esc(r.havola)}')">${t('bot.copyLink')}</button>
+            <button class="btn btn-primary" onclick="document.getElementById('bot-kod-oyna').remove()">${t('common.close')}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+  },
+
+  botKodNusxa(havola) {
+    const ok = () => showToast(t('bot.copied'), 'success', 2500);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(havola).then(ok, () => showToast(havola, 'info', 12000));
+    else showToast(havola, 'info', 12000);
   },
 
   async deletePatient() {
