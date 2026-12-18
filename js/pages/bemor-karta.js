@@ -284,7 +284,7 @@ const BemorKartaPage = {
 
       <!-- Tabs Navigation -->
       <div class="flex items-center gap-2 mb-6 overflow-x-auto pb-2 border-b border-gray-200">
-        ${['card.tabOverview', 'card.tabTreatment', 'card.tabCondition', 'card.tabMedia', 'card.tabHandover', 'card.tabDischarge', 'card.tabFollowup', 'card.tabMovement'].map((key, i) => `
+        ${['card.tabOverview', 'card.tabTreatment', 'card.tabCondition', 'card.tabMedia', 'card.tabHandover', 'card.tabDischarge', 'card.tabFollowup', 'card.tabMovement', ...(type === 'insult' && p.id ? ['card.tabNazorat'] : [])].map((key, i) => `
           <button onclick="BemorKartaPage.switchTab(${i})" id="tab-btn-${i}" class="px-5 py-2.5 rounded-full text-sm font-semibold transition-all whitespace-nowrap ${BemorKartaPage._activeTab === i ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'}">
             ${t(key)}
           </button>
@@ -316,7 +316,7 @@ const BemorKartaPage = {
 
   switchTab(idx) {
     // Update buttons
-    for (let i=0; i<8; i++) {
+    for (let i=0; i<9; i++) {
       const btn = document.getElementById(`tab-btn-${i}`);
       if (btn) {
         if (i === idx) {
@@ -349,6 +349,7 @@ const BemorKartaPage = {
     else if (idx===5) BemorKartaPage.renderChiqarish(cont, p, type);
     else if (idx===6) BemorKartaPage.renderKuzatuv(cont, p, type);
     else if (idx===7) BemorKartaPage.renderHarakat(cont, p, type);
+    else if (idx===8 && type === 'insult') BemorKartaPage.renderNazorat(cont, p);
 
     initIcons();
   },
@@ -2371,6 +2372,144 @@ const BemorKartaPage = {
     const ok = () => showToast(t('bot.copied'), 'success', 2500);
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(havola).then(ok, () => showToast(havola, 'info', 12000));
     else showToast(havola, 'info', 12000);
+  },
+
+  // ===== «Nazorat» tabi: dori tayinlash, bemorga xabar, javoblar (bot bazasida) =====
+  _nzBusy: false,
+
+  async renderNazorat(el, p) {
+    el.innerHTML = `<div class="card p-6 text-gray-500">${t('nz.loading')}</div>`;
+    let h;
+    try {
+      h = await DB.insultNazorat(p.id, 'holat');
+    } catch (e) {
+      if (BemorKartaPage._activeTab !== 8) return;
+      el.innerHTML = `<div class="card p-6 text-red-700">${esc(e.message)}</div>`;
+      return;
+    }
+    if (BemorKartaPage._activeTab !== 8 || BemorKartaPage._patient?.id !== p.id) return;
+    BemorKartaPage._nzHolat = h;
+    if (!h.bemor_bor) {
+      el.innerHTML = `<div class="card p-6"><h3 class="card-title mb-2">🧠 ${t('nz.title')}</h3><p class="text-sm text-gray-600">${t('nz.notSent')}</p></div>`;
+      return;
+    }
+    const yoza = h.yoza_oladi === true;
+    const fmt = (v) => v ? esc(Utils.formatDateTime(v)) : '—';
+    const fmtSana = (v) => v ? esc(Utils.formatDate(v)) : '—';
+    const inp = 'form-input w-full';
+    const tayinlovlar = h.tayinlovlar || [];
+    const xabarlar = h.xabarlar || [];
+    const bugun = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent
+
+    const tayRows = tayinlovlar.map(d => `
+      <tr class="border-b border-gray-100 ${d.faol ? '' : 'text-gray-400'}">
+        <td class="py-2 px-1 font-semibold">${esc(d.dori_nomi)}</td>
+        <td class="py-2 px-1">${esc(d.doza)}</td>
+        <td class="py-2 px-1">${esc((d.vaqtlar || []).join(', '))} · ${t('nz.daysFrom', { days: d.kunlar, date: fmtSana(d.boshlanish) })}${d.izoh ? `<div class="text-xs text-gray-500">${esc(d.izoh)}</div>` : ''}</td>
+        <td class="py-2 px-1">${esc(d.tayinlagan_fio || '—')}<div class="text-xs text-gray-500">${fmt(d.created_at)}</div></td>
+        <td class="py-2 px-1 text-right">${d.faol
+          ? (yoza ? `<button class="text-sm text-red-600 hover:underline" onclick="BemorKartaPage.nzDoriBekor('${esc(d.id)}')">${t('nz.cancel')}</button>` : `<span class="badge badge-green">${t('nz.active')}</span>`)
+          : `<span class="text-xs">${t('nz.cancelled')}</span>`}</td>
+      </tr>`).join('');
+
+    const holatMatn = { kutilmoqda: t('nz.st.kutilmoqda'), yuborilmoqda: t('nz.st.yuborilmoqda'), yuborildi: t('nz.st.yuborildi'), xato: t('nz.st.xato') };
+    const javobMatn = { ichdi: t('nz.ans.ichdi'), ichmadi: t('nz.ans.ichmadi') };
+    const xabRows = xabarlar.map(x => {
+      const javob = x.turi !== 'dori' ? '' : (x.javob
+        ? `<span class="font-semibold ${x.javob === 'ichdi' ? 'text-green-600' : 'text-red-600'}">${javobMatn[x.javob] || esc(x.javob)}</span>`
+        : (x.holat === 'yuborildi' ? `<span class="text-gray-400">${t('nz.ans.none')}</span>` : ''));
+      const holatRang = x.holat === 'xato' ? 'text-red-600' : (x.holat === 'yuborildi' ? 'text-gray-700' : 'text-amber-600');
+      return `
+      <tr class="border-b border-gray-100 align-top">
+        <td class="py-2 px-1 whitespace-nowrap">${fmt(x.reja_vaqt)}</td>
+        <td class="py-2 px-1"><span class="text-xs text-gray-500">${x.turi === 'dori' ? t('nz.reminder') : t('nz.fromDoctor') + (x.yaratgan_fio ? ' · ' + esc(x.yaratgan_fio) : '')}</span><div style="white-space:pre-wrap">${esc(x.matn)}</div></td>
+        <td class="py-2 px-1 ${holatRang}">${holatMatn[x.holat] || esc(x.holat)}</td>
+        <td class="py-2 px-1">${javob}</td>
+      </tr>`;
+    }).join('');
+
+    el.innerHTML = `
+      <div class="card p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
+        <div class="text-sm">${h.bog_langan
+          ? `<span class="inline-block rounded-full bg-green-500 mr-2" style="width:10px;height:10px"></span>${t('nz.linked')} · ${fmt(h.bog_langan_vaqt)}`
+          : `<span class="inline-block rounded-full bg-amber-500 mr-2" style="width:10px;height:10px"></span>${t('nz.notLinked')}`}</div>
+        <button class="btn btn-secondary" onclick="BemorKartaPage.loadTab(8)">${t('nz.refresh')}</button>
+      </div>
+      ${yoza ? '' : `<div class="card p-4 mb-4 text-sm text-gray-600">${t('nz.readOnly')}</div>`}
+
+      <div class="card p-5 mb-4">
+        <h3 class="card-title mb-3">💊 ${t('nz.drugs')}</h3>
+        ${yoza ? `
+        <div class="mb-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
+          <div><label class="form-label">${t('nz.drugName')}</label><input id="nz-dori" class="${inp}" maxlength="120"></div>
+          <div><label class="form-label">${t('nz.dose')}</label><input id="nz-doza" class="${inp}" maxlength="60" placeholder="100 mg"></div>
+          <div><label class="form-label">${t('nz.times')}</label><input id="nz-vaqt" class="${inp}" placeholder="08:00"></div>
+          <div><label class="form-label">${t('nz.days')}</label><input id="nz-kun" type="number" min="1" max="365" class="${inp}" value="30"></div>
+          <div><label class="form-label">${t('nz.start')}</label><input id="nz-sana" type="date" class="${inp}" value="${bugun}"></div>
+          <div style="grid-column:1/-1"><label class="form-label">${t('nz.note')}</label><input id="nz-izoh" class="${inp}" maxlength="300"></div>
+        </div>
+        <button id="nz-dori-btn" class="btn btn-primary" onclick="BemorKartaPage.nzDoriSaqla()">${t('nz.saveDrug')}</button>
+        <p class="text-xs text-gray-500 mt-2">${t('nz.doctorOnly')}</p>` : ''}
+        ${tayinlovlar.length ? `
+        <div class="overflow-x-auto mt-4"><table class="w-full text-sm">
+          <thead><tr class="text-left text-gray-500 border-b"><th class="py-2 px-1">${t('nz.drugName')}</th><th>${t('nz.dose')}</th><th>${t('nz.schedule')}</th><th>${t('nz.prescribedBy')}</th><th></th></tr></thead>
+          <tbody>${tayRows}</tbody></table></div>` : `<p class="text-sm text-gray-500 mt-3">${t('nz.noDrugs')}</p>`}
+      </div>
+
+      ${yoza ? `
+      <div class="card p-5 mb-4">
+        <h3 class="card-title mb-3">✉️ ${t('nz.message')}</h3>
+        <textarea id="nz-xabar" class="${inp}" rows="3" maxlength="1000" placeholder="${esc(t('nz.messagePh'))}"></textarea>
+        <button id="nz-xabar-btn" class="btn btn-primary mt-3" ${h.bog_langan ? '' : 'disabled title="' + esc(t('nz.notLinked')) + '"'} onclick="BemorKartaPage.nzXabarYubor()">${t('nz.sendMessage')}</button>
+      </div>` : ''}
+
+      <div class="card p-5">
+        <h3 class="card-title mb-3">📋 ${t('nz.answers')}</h3>
+        ${xabarlar.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr class="text-left text-gray-500 border-b"><th class="py-2 px-1">${t('nz.colTime')}</th><th>${t('nz.colMessage')}</th><th>${t('nz.colStatus')}</th><th>${t('nz.colAnswer')}</th></tr></thead>
+          <tbody>${xabRows}</tbody></table></div>` : `<p class="text-sm text-gray-500">${t('nz.noMessages')}</p>`}
+      </div>`;
+  },
+
+  async _nzAmal(amal, extra, btnId) {
+    const p = BemorKartaPage._patient;
+    if (!p?.id || BemorKartaPage._nzBusy) return false;
+    BemorKartaPage._nzBusy = true;
+    const btn = btnId ? document.getElementById(btnId) : null;
+    if (btn) btn.disabled = true;
+    try {
+      await DB.insultNazorat(p.id, amal, extra);
+      return true;
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 8000);
+      return false;
+    } finally {
+      BemorKartaPage._nzBusy = false;
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  async nzDoriSaqla() {
+    const v = (id) => (document.getElementById(id)?.value || '').trim();
+    const vaqtlar = v('nz-vaqt').split(/[,;\s]+/).filter(Boolean).map(x => /^\d:\d\d$/.test(x) ? '0' + x : x);
+    const ok = await BemorKartaPage._nzAmal('dori_qosh', {
+      dori_nomi: v('nz-dori'), doza: v('nz-doza'), vaqtlar, kunlar: Number(v('nz-kun')),
+      boshlanish: v('nz-sana') || null, izoh: v('nz-izoh') || null,
+    }, 'nz-dori-btn');
+    if (ok) { showToast(t('nz.saved'), 'success'); BemorKartaPage.loadTab(8); }
+  },
+
+  async nzDoriBekor(tayinlovId) {
+    if (!confirm(t('nz.cancelConfirm'))) return;
+    const ok = await BemorKartaPage._nzAmal('dori_bekor', { tayinlov_id: tayinlovId });
+    if (ok) { showToast(t('nz.saved'), 'success'); BemorKartaPage.loadTab(8); }
+  },
+
+  async nzXabarYubor() {
+    const matn = (document.getElementById('nz-xabar')?.value || '').trim();
+    if (!matn) return;
+    const ok = await BemorKartaPage._nzAmal('xabar_yubor', { matn }, 'nz-xabar-btn');
+    if (ok) { showToast(t('nz.sent'), 'success', 6000); BemorKartaPage.loadTab(8); }
   },
 
   async deletePatient() {

@@ -1,0 +1,130 @@
+// @ts-nocheck
+// Supabase Edge Function: insult-bot-nazorat
+// Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, holat/javoblarni o'qish.
+//  - JWT majburiy. Ko'rish: foydalanuvchi insult_qabul yozuvini RLS orqali ko'ra olsa (shifokor, admin, rahbar, super admin).
+//  - Yozish: insult_nazorat_yozish_ruxsat() — faqat Shifokor (o'z muassasasi) va super admin.
+//  - Bot bazasiga ulanish: yopiq bot_ulanish jadvali + registr_nazorat(p_kalit, ...) (service_role kaliti kerak emas).
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SUPABASE_ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VAQT_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
+const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor']);
+
+const matn = (v: unknown, max: number) => (typeof v === 'string' ? v.trim() : '').slice(0, max + 1);
+
+// Brauzerdan kelgan ma'lumotni tekshiradi; xato bo'lsa matn qaytaradi
+function tekshir(amal: string, b: any): string | null {
+  if (amal === 'dori_qosh') {
+    const nom = matn(b.dori_nomi, 120), doza = matn(b.doza, 60);
+    if (!nom || nom.length > 120) return 'Dori nomini kiriting (120 belgigacha)';
+    if (!doza || doza.length > 60) return 'Dozani kiriting (60 belgigacha)';
+    if (!Array.isArray(b.vaqtlar) || b.vaqtlar.length < 1 || b.vaqtlar.length > 6 || !b.vaqtlar.every((v: unknown) => typeof v === 'string' && VAQT_RE.test(v)))
+      return 'Ichish vaqtini SS:DD ko\'rinishida kiriting (1–6 ta)';
+    const k = Number(b.kunlar);
+    if (!Number.isInteger(k) || k < 1 || k > 365) return 'Necha kun: 1 dan 365 gacha';
+    if (b.boshlanish != null && b.boshlanish !== '' && !(typeof b.boshlanish === 'string' && SANA_RE.test(b.boshlanish))) return 'Boshlanish sanasi noto\'g\'ri';
+    if (b.izoh != null && matn(b.izoh, 300).length > 300) return 'Izoh 300 belgigacha';
+  }
+  if (amal === 'dori_bekor' && !UUID_RE.test(String(b.tayinlov_id || ''))) return 'Tayinlov identifikatori noto\'g\'ri';
+  if (amal === 'xabar_yubor') {
+    const m = matn(b.matn, 1000);
+    if (!m || m.length > 1000) return 'Xabar matnini kiriting (1000 belgigacha)';
+  }
+  return null;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json(405, { error: 'Faqat POST' });
+
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) return json(401, { error: 'Kirish talab qilinadi' });
+
+  let body: any;
+  try { body = await req.json(); } catch { return json(400, { error: 'Noto\'g\'ri so\'rov' }); }
+  const id = String(body?.id || '');
+  const amal = String(body?.amal || '');
+  if (!UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
+  if (amal !== 'holat' && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
+
+  // 1) Foydalanuvchi va ruxsat
+  const userDb = createClient(SUPABASE_URL, SUPABASE_ANON, { global: { headers: { Authorization: auth } } });
+  const { data: u, error: uErr } = await userDb.auth.getUser();
+  if (uErr || !u?.user) return json(401, { error: 'Sessiya muddati tugagan, qayta kiring' });
+  const { data: korinadi, error: kErr } = await userDb.from('insult_qabul').select('id').eq('id', id).maybeSingle();
+  if (kErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
+  if (!korinadi) return json(403, { error: 'Bu bemorni ko\'rishga ruxsatingiz yo\'q' });
+
+  let yozaOladi = false;
+  {
+    const { data, error } = await userDb.rpc('insult_nazorat_yozish_ruxsat', { p_id: id });
+    if (error) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
+    yozaOladi = data === true;
+  }
+  if (YOZISH.has(amal)) {
+    if (!yozaOladi) return json(403, { error: 'Dori tayinlash va xabar yuborish faqat shu muassasa shifokoriga ruxsat etilgan' });
+    const xato = tekshir(amal, body);
+    if (xato) return json(400, { error: xato });
+  }
+
+  // 2) Bot bazasi sozlamasi (faqat server o'qiydi)
+  const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+  const { data: cfg } = await db.from('bot_ulanish').select('url, anon_key, kalit').eq('id', 1).maybeSingle();
+  if (!cfg?.url || !cfg?.anon_key || !cfg?.kalit) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+
+  let fio: string | null = null;
+  if (YOZISH.has(amal)) {
+    const { data: pr } = await db.from('profiles').select('full_name').eq('id', u.user.id).maybeSingle();
+    fio = pr?.full_name || null;
+  }
+
+  const p_data: Record<string, unknown> = { registr_id: id, yuboruvchi_id: u.user.id, yuboruvchi_fio: fio };
+  if (amal === 'dori_qosh') {
+    Object.assign(p_data, {
+      dori_nomi: matn(body.dori_nomi, 120), doza: matn(body.doza, 60), vaqtlar: body.vaqtlar,
+      kunlar: Number(body.kunlar), boshlanish: body.boshlanish || null, izoh: matn(body.izoh, 300) || null,
+    });
+  } else if (amal === 'dori_bekor') {
+    p_data.tayinlov_id = body.tayinlov_id;
+  } else if (amal === 'xabar_yubor') {
+    p_data.matn = matn(body.matn, 1000);
+  }
+
+  // 3) Bot bazasiga so'rov
+  let resp: Response;
+  try {
+    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat`, {
+      method: 'POST',
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit, p_amal: amal, p_data }),
+    });
+  } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    const t = (await resp.text()).slice(0, 300);
+    console.error('Bot bazasi xatosi', amal, resp.status, t);
+    if (t.includes('P0002')) return json(409, { code: 'not_sent', error: 'Bemor hali botga yuborilmagan' });
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const natija = await resp.json();
+
+  if (amal === 'holat') return json(200, { ...natija, yoza_oladi: yozaOladi });
+  if (natija?.ok) return json(200, natija);
+  if (natija?.sabab === 'bog_lanmagan') return json(409, { code: 'not_linked', error: 'Bemorning Telegrami hali bog\'lanmagan' });
+  if (natija?.sabab === 'topilmadi') return json(404, { error: 'Tayinlov topilmadi yoki allaqachon bekor qilingan' });
+  return json(502, { error: 'Amalni bajarib bo\'lmadi' });
+});

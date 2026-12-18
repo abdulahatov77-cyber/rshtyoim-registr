@@ -31,3 +31,11 @@ o'tkazilgan muassasa, yashash joyi, fuqarolik.
 
 ## Cheklov
 Bemor boshqa muassasaga o'tkazilsa, yangi muassasada yangi yozuv (boshqa id) ochiladi: uni ham alohida yuborish mumkin.
+
+## Bemor nazorati («Nazorat» tabi)
+- Insult bemori kartasida «💊 Nazorat» tabi: dori tayinlash/bekor qilish, bemorga xabar, xabarlar va «Ichdi/Ichmadi» javoblari.
+- Yozish: faqat Shifokor (bazada `role='user'`, o'z muassasasi bemori) va super admin — `insult_nazorat_yozish_ruxsat()`.
+  Ko'rish: bemorni RLS bo'yicha ko'ra oladigan har kim (admin, rahbar ham) — faqat o'qish.
+- Edge Function `insult-bot-nazorat` → bot bazasidagi `registr_nazorat(p_kalit, p_amal, p_data)` (sxema: `bot-db-nazorat.sql`).
+- Bot (Render) har 30 soniyada `bot_navbat_ol()` ni chaqiradi: vaqti kelgan dori eslatmalarini yaratadi (Toshkent vaqti,
+  2 soatdan eski eslatma yuborilmaydi) va yuboradi; tugma bosilganda `bot_dori_javob()`. Bot o'zidan dori tavsiya qilmaydi.
