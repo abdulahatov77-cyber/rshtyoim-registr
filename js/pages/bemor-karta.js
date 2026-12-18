@@ -102,6 +102,12 @@ const BemorKartaPage = {
       BemorKartaPage._patient = patient;
       BemorKartaPage.renderContent(patient, type);
       if (type === 'insult') BemorKartaPage.botHolatYukla();
+      if (type === 'insult' && patient.id) {
+        BemorKartaPage._nzSavolId = null;
+        // «Savollar» sahifasidan kelinsa — darhol «Nazorat» tabi; tab tugmasida javob kutayotgan savollar soni
+        if (params?.tab === 'nazorat') BemorKartaPage.switchTab(8);
+        BemorKartaPage._nzBadgeKeshdan(patient.id);
+      }
 
       // If we still have no nav context (arrived from dashboard/direct link),
       // load the full patient list in background and update the nav bar once ready.
@@ -286,7 +292,7 @@ const BemorKartaPage = {
       <div class="flex items-center gap-2 mb-6 overflow-x-auto pb-2 border-b border-gray-200">
         ${['card.tabOverview', 'card.tabTreatment', 'card.tabCondition', 'card.tabMedia', 'card.tabHandover', 'card.tabDischarge', 'card.tabFollowup', 'card.tabMovement', ...(type === 'insult' && p.id ? ['card.tabNazorat'] : [])].map((key, i) => `
           <button onclick="BemorKartaPage.switchTab(${i})" id="tab-btn-${i}" class="px-5 py-2.5 rounded-full text-sm font-semibold transition-all whitespace-nowrap ${BemorKartaPage._activeTab === i ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'}">
-            ${t(key)}
+            ${t(key)}${key === 'card.tabNazorat' ? '<span id="nz-tab-badge" style="display:none;background:#ef4444;color:white;font-size:11px;font-weight:800;border-radius:999px;padding:1px 6px;margin-left:6px;line-height:16px"></span>' : ''}
           </button>
         `).join('')}
       </div>
@@ -2374,8 +2380,26 @@ const BemorKartaPage = {
     else showToast(havola, 'info', 12000);
   },
 
-  // ===== «Nazorat» tabi: dori tayinlash, bemorga xabar, javoblar (bot bazasida) =====
+  // ===== «Nazorat» tabi: dori tayinlash, bemorga xabar, bemor savollari, javoblar (bot bazasida) =====
   _nzBusy: false,
+  _nzSavolId: null,
+  JAVOB_MAX: 750,
+
+  _nzBadgeQoy(n) {
+    const b = document.getElementById('nz-tab-badge');
+    if (!b) return;
+    b.textContent = String(n || 0);
+    b.style.display = n > 0 ? 'inline-block' : 'none';
+  },
+
+  // Tab tugmasidagi son: «Savollar» menyusi keshidan (qo'shimcha so'rovsiz); tab ochilganda aniq son bilan yangilanadi
+  async _nzBadgeKeshdan(id) {
+    try {
+      const data = await Components.savollarOl();
+      if (BemorKartaPage._patient?.id !== id) return;
+      BemorKartaPage._nzBadgeQoy(data.filter(q => q.bemor_id === id).length);
+    } catch (e) { /* badge ko'rsatilmaydi */ }
+  },
 
   async renderNazorat(el, p) {
     el.innerHTML = `<div class="card p-6 text-gray-500">${t('nz.loading')}</div>`;
@@ -2399,6 +2423,11 @@ const BemorKartaPage = {
     const inp = 'form-input w-full';
     const tayinlovlar = h.tayinlovlar || [];
     const xabarlar = h.xabarlar || [];
+    const savollar = h.savollar || [];
+    const ochiqSoni = savollar.filter(q => !q.javob_vaqt).length;
+    BemorKartaPage._nzBadgeQoy(ochiqSoni);
+    BemorKartaPage._nzSavollar = savollar;
+    if (BemorKartaPage._nzSavolId && !savollar.some(q => q.id === BemorKartaPage._nzSavolId && !q.javob_vaqt)) BemorKartaPage._nzSavolId = null;
     const bugun = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent
 
     const tayRows = tayinlovlar.map(d => `
@@ -2414,7 +2443,17 @@ const BemorKartaPage = {
 
     const holatMatn = { kutilmoqda: t('nz.st.kutilmoqda'), yuborilmoqda: t('nz.st.yuborilmoqda'), yuborildi: t('nz.st.yuborildi'), xato: t('nz.st.xato') };
     const javobMatn = { ichdi: t('nz.ans.ichdi'), ichmadi: t('nz.ans.ichmadi') };
-    const xabRows = xabarlar.map(x => {
+    const savolRow = (q) => `
+      <tr class="border-b border-gray-100 align-top" style="background:#fefce8">
+        <td class="py-2 px-1 whitespace-nowrap">${fmt(q.created_at)}</td>
+        <td class="py-2 px-1"><span class="text-xs font-semibold" style="color:#a16207">${t('nz.q.label')}</span><div style="white-space:pre-wrap">${esc(q.matn)}</div></td>
+        <td class="py-2 px-1 ${q.javob_vaqt ? 'text-green-600' : 'text-amber-600'}">${q.javob_vaqt
+          ? `${t('nz.q.answered')}<div class="text-xs text-gray-500">${fmt(q.javob_vaqt)}${q.javob_bergan_fio ? ' · ' + esc(q.javob_bergan_fio) : ''}</div>`
+          : t('nz.q.waiting')}</td>
+        <td class="py-2 px-1">${!q.javob_vaqt && yoza && h.bog_langan
+          ? `<button class="btn btn-primary" style="padding:4px 10px;font-size:13px" onclick="BemorKartaPage.nzJavobYoz('${esc(q.id)}')">${t('nz.q.reply')}</button>` : ''}</td>
+      </tr>`;
+    const xabRow = (x) => {
       const javob = x.turi !== 'dori' ? '' : (x.javob
         ? `<span class="font-semibold ${x.javob === 'ichdi' ? 'text-green-600' : 'text-red-600'}">${javobMatn[x.javob] || esc(x.javob)}</span>`
         : (x.holat === 'yuborildi' ? `<span class="text-gray-400">${t('nz.ans.none')}</span>` : ''));
@@ -2426,7 +2465,12 @@ const BemorKartaPage = {
         <td class="py-2 px-1 ${holatRang}">${holatMatn[x.holat] || esc(x.holat)}</td>
         <td class="py-2 px-1">${javob}</td>
       </tr>`;
-    }).join('');
+    };
+    const vaqtlar = [
+      ...xabarlar.map(x => ({ v: x.reja_vaqt, html: () => xabRow(x) })),
+      ...savollar.map(q => ({ v: q.created_at, html: () => savolRow(q) })),
+    ].sort((a, b) => String(b.v || '').localeCompare(String(a.v || '')));
+    const xabRows = vaqtlar.map(r => r.html()).join('');
 
     el.innerHTML = `
       <div class="card p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
@@ -2461,16 +2505,51 @@ const BemorKartaPage = {
       ${yoza ? `
       <div class="card p-5 mb-4">
         <h3 class="card-title mb-3">✉️ ${t('nz.message')}</h3>
+        <div id="nz-javob-info" class="text-sm mb-2 p-2 rounded" style="display:none;background:#fefce8;border:1px solid #fde68a"></div>
         <textarea id="nz-xabar" class="${inp}" rows="3" maxlength="1000" placeholder="${esc(t('nz.messagePh'))}"></textarea>
         <button id="nz-xabar-btn" class="btn btn-primary mt-3" ${h.bog_langan ? '' : 'disabled title="' + esc(t('nz.notLinked')) + '"'} onclick="BemorKartaPage.nzXabarYubor()">${t('nz.sendMessage')}</button>
       </div>` : ''}
 
       <div class="card p-5">
         <h3 class="card-title mb-3">📋 ${t('nz.answers')}</h3>
-        ${xabarlar.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+        ${xabRows ? `<div class="overflow-x-auto"><table class="w-full text-sm">
           <thead><tr class="text-left text-gray-500 border-b"><th class="py-2 px-1">${t('nz.colTime')}</th><th>${t('nz.colMessage')}</th><th>${t('nz.colStatus')}</th><th>${t('nz.colAnswer')}</th></tr></thead>
           <tbody>${xabRows}</tbody></table></div>` : `<p class="text-sm text-gray-500">${t('nz.noMessages')}</p>`}
       </div>`;
+    BemorKartaPage._nzJavobInfo();
+  },
+
+  // «Javob yozish»: xabar maydoni shu savolga javob rejimiga o'tadi
+  nzJavobYoz(savolId) {
+    BemorKartaPage._nzSavolId = savolId;
+    BemorKartaPage._nzJavobInfo();
+    const ta = document.getElementById('nz-xabar');
+    if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); ta.focus(); }
+  },
+
+  nzJavobBekor() {
+    BemorKartaPage._nzSavolId = null;
+    BemorKartaPage._nzJavobInfo();
+  },
+
+  _nzJavobInfo() {
+    const info = document.getElementById('nz-javob-info');
+    const ta = document.getElementById('nz-xabar');
+    const btn = document.getElementById('nz-xabar-btn');
+    if (!info || !ta || !btn) return;
+    const q = (BemorKartaPage._nzSavollar || []).find(x => x.id === BemorKartaPage._nzSavolId);
+    if (q) {
+      const qisqa = q.matn.length > 120 ? q.matn.slice(0, 120) + '…' : q.matn;
+      info.innerHTML = `${esc(t('nz.q.replyTo', { q: qisqa }))} <button class="text-sm text-gray-600 hover:underline" style="margin-left:8px" onclick="BemorKartaPage.nzJavobBekor()">${t('nz.cancel')}</button>`;
+      info.style.display = 'block';
+      ta.maxLength = BemorKartaPage.JAVOB_MAX;
+      btn.textContent = t('nz.q.sendReply');
+    } else {
+      info.style.display = 'none';
+      info.innerHTML = '';
+      ta.maxLength = 1000;
+      btn.textContent = t('nz.sendMessage');
+    }
   },
 
   async _nzAmal(amal, extra, btnId) {
@@ -2514,6 +2593,18 @@ const BemorKartaPage = {
   async nzXabarYubor() {
     const matn = (document.getElementById('nz-xabar')?.value || '').trim();
     if (!matn) return;
+    const savolId = BemorKartaPage._nzSavolId;
+    if (savolId) {
+      if (matn.length > BemorKartaPage.JAVOB_MAX) { showToast(t('nz.q.tooLong', { n: BemorKartaPage.JAVOB_MAX }), 'error', 6000); return; }
+      const ok = await BemorKartaPage._nzAmal('savol_javob', { savol_id: savolId, matn }, 'nz-xabar-btn');
+      if (ok) {
+        BemorKartaPage._nzSavolId = null;
+        showToast(t('nz.sent'), 'success', 6000);
+        Components._loadSavolBadge(true);
+        BemorKartaPage.loadTab(8);
+      }
+      return; // xato bo'lsa yozilgan matn o'chmaydi
+    }
     const ok = await BemorKartaPage._nzAmal('xabar_yubor', { matn }, 'nz-xabar-btn');
     if (ok) { showToast(t('nz.sent'), 'success', 6000); BemorKartaPage.loadTab(8); }
   },

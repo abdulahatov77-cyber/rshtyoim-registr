@@ -443,6 +443,7 @@ const Components = {
       { id: 'dashboard', label: t('nav.dashboard'), icon: 'layout-dashboard', section: t('nav.main') },
       { id: 'bemorlar', label: t('nav.patients'), icon: 'users' },
       { id: 'qabul', label: t('nav.pendingAdmission'), icon: 'ambulance' },
+      { id: 'savollar', label: t('nav.questions'), icon: 'message-circle-question', badgeId: 'sidebar-savol-badge' },
       { id: 'infarkt-yangi', label: t('nav.newInfarct'), icon: 'heart-pulse', writeOnly: true },
       { id: 'insult-yangi', label: t('nav.newStroke'), icon: 'brain-circuit', writeOnly: true },
 
@@ -482,6 +483,7 @@ const Components = {
         <a class="flex items-center gap-3 px-6 py-3 font-medium transition-all cursor-pointer ${activeCls}" onclick="Router.go('${item.id}'); closeSidebar()">
           <span class="${isActive ? 'text-blue-600' : 'text-slate-400'}">${icon(item.icon, 20)}</span>
           <span class="text-sm">${item.label}</span>
+          ${item.badgeId ? `<span id="${item.badgeId}" style="display:none;background:#ef4444;color:white;font-size:12px;font-weight:800;border-radius:999px;padding:1px 7px;margin-left:auto;line-height:16px"></span>` : ''}
         </a>
       `;
     });
@@ -741,6 +743,37 @@ const Components = {
     Notifications.load();
     Notifications._updateBadge(); // yangi DOM da badge ni yangilash
     Components._loadUnreadFeedbackBadge();
+    Components._loadSavolBadge();
+  },
+
+  // «Savollar» menyusi: bemorlar botdan yuborgan, javob kutayotgan savollar soni (1 daqiqa keshlanadi)
+  _savolKesh: null,
+  async savollarOl(majburiy = false) {
+    const k = Components._savolKesh;
+    if (!majburiy && k && Date.now() - k.at < 60000) return k.data;
+    if (!majburiy && k && k.yuklanmoqda) return k.yuklanmoqda;
+    const yuklanmoqda = DB.insultSavollar().then(d => {
+      const data = Array.isArray(d?.savollar) ? d.savollar : [];
+      Components._savolKesh = { at: Date.now(), data };
+      return data;
+    }).catch(e => { Components._savolKesh = null; throw e; });
+    Components._savolKesh = { ...(k || { at: 0, data: [] }), yuklanmoqda };
+    return yuklanmoqda;
+  },
+
+  _savolBadgeQoy(n) {
+    const badge = document.getElementById('sidebar-savol-badge');
+    if (!badge) return;
+    badge.textContent = n > 99 ? '99+' : String(n || 0);
+    badge.style.display = n > 0 ? 'inline-block' : 'none';
+  },
+
+  async _loadSavolBadge(majburiy = false) {
+    if (!document.getElementById('sidebar-savol-badge')) return;
+    try {
+      const data = await Components.savollarOl(majburiy);
+      Components._savolBadgeQoy(data.length);
+    } catch (e) { /* bot bazasi sozlanmagan yoki tarmoq — badge ko'rsatilmaydi */ }
   },
 
   async _loadUnreadFeedbackBadge() {
