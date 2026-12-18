@@ -10,16 +10,11 @@
 5. Telegram avtomatik bog'lanmaydi: yuborilganda 8 belgili bir martalik kod beriladi (3 kun). Bemor/qarindosh
    botga `/start KOD` yuborganda bot `bogla_telegram(kod, chat_id)` ni chaqiradi.
 
-## O'rnatish (bir marta)
-Registr loyihasi (`udayvbywwnulbxrvxknm`) → Edge Functions → Secrets → ikkita sozlama qo'shing:
-
-| Nomi | Qiymati |
-|---|---|
-| `BOT_SUPABASE_URL` | `https://ickdhwngnndnedxpdgbj.supabase.co` |
-| `BOT_SUPABASE_SERVICE_KEY` | bot loyihasi (`insult-nazorat-bot`) → Project Settings → API Keys → `service_role` (secret) kaliti |
-
-Kalitni hech qayerga (chat, kod, GitHub) yozmang. Edge Function `insult-bot-yuborish` allaqachon joylangan
-(`verify_jwt: true`); sozlamalar qo'shilmaguncha tugma «Bot bazasi hali sozlanmagan» xabarini beradi.
+## O'rnatish
+Registr tomonida qo'lda sozlama kerak emas: bot bazasining manzili va yozish kaliti registr bazasidagi yopiq
+`bot_ulanish` jadvalida (faqat server o'qiydi), bot bazasi esa faqat shu kalit bilan `qabul_registrdan()` orqali yozishga
+ruxsat beradi. Bot bazasining `service_role` kaliti registrda saqlanmaydi. Edge Function `insult-bot-yuborish`
+joylangan (`verify_jwt: true`).
 
 ## Botni bazaga ulash (keyingi bosqich)
 Bot (`insult-nazorat-bot/bot.py`) hozircha bazaga ulanmagan. `/start KOD` ni qabul qilish uchun botga bot loyihasining
