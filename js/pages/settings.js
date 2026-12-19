@@ -79,6 +79,10 @@ const SettingsPage = {
         </form>
       </div>
 
+      ${isRahbar || profile?.role === 'pending' ? '' : `
+      <!-- Bemor savollari Telegramga -->
+      <div id="tg-shifokor-karta" class="card mb-6" style="border-top:4px solid #0ea5e9"></div>`}
+
       <!-- Parolni o'zgartirish -->
       <div class="card border-t-4 border-t-amber-400">
         <div class="card-header bg-gray-50 border-b border-gray-100 !mb-0">
@@ -121,6 +125,166 @@ const SettingsPage = {
       </div>
     `;
     initIcons();
+    SettingsPage.tgYukla();
+  },
+
+  // ===== Shifokor Telegrami: bemor savoli kelganda xabar =====
+  _tg: null,        // { kod, havola, muddat } — faqat ochiq QR uchun
+  _tgBand: false,   // ikki marta bosishga qarshi
+  _tgTimer: null,
+
+  _tgKarta(ichki) {
+    const el = document.getElementById('tg-shifokor-karta');
+    if (!el) return false;
+    el.innerHTML = `
+      <div class="card-header bg-gray-50 border-b border-gray-100 !mb-0">
+        <h3 class="card-title text-gray-900">${t('bot.drTitle')}</h3>
+      </div>
+      <div class="p-6">${ichki}</div>`;
+    return true;
+  },
+
+  async tgYukla() {
+    if (!document.getElementById('tg-shifokor-karta')) return;
+    SettingsPage._tgTozala();
+    SettingsPage._tgKarta(`<p class="text-sm text-gray-400">…</p>`);
+    try {
+      const h = await DB.insultNazorat(null, 'tg_holat');
+      SettingsPage._tgHolatChiz(h);
+    } catch (e) {
+      SettingsPage._tgKarta(`<p class="text-sm text-amber-700">${esc(e.message || t('bot.networkError'))}</p>
+        <button class="btn btn-secondary mt-3" onclick="SettingsPage.tgYukla()">↻</button>`);
+    }
+  },
+
+  _tgHolatChiz(h) {
+    if (h?.ulangan) {
+      SettingsPage._tgTozala();
+      const sana = h.vaqt ? new Date(h.vaqt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+      SettingsPage._tgKarta(`
+        <div class="flex items-center gap-2 text-sm text-gray-800 mb-4">
+          <span style="width:10px;height:10px;border-radius:50%;background:#22c55e;display:inline-block"></span>
+          <span>${t('bot.drLinked', { date: esc(sana) })}</span>
+        </div>
+        <button id="tg-uz-btn" class="btn btn-secondary" onclick="SettingsPage.tgUz()">${t('bot.drUnlink')}</button>`);
+      return;
+    }
+    SettingsPage._tgKarta(`
+      <p class="text-sm text-gray-600 mb-4">${t('bot.drHelp')}</p>
+      <button id="tg-ulash-btn" class="btn btn-primary" onclick="SettingsPage.tgUlash()">${t('bot.drConnect')}</button>`);
+  },
+
+  async tgUlash() {
+    if (SettingsPage._tgBand) return;
+    SettingsPage._tgBand = true;
+    const btn = document.getElementById('tg-ulash-btn');
+    if (btn) setLoading(btn, true, '…');
+    try {
+      const r = await DB.insultNazorat(null, 'tg_kod');
+      const havolaOk = /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Z0-9]{10}$/.test(r?.havola || '');
+      if (!r?.kod || !havolaOk) throw new Error(t('bot.networkError'));
+      SettingsPage._tg = { kod: r.kod, havola: r.havola, muddat: r.muddat };
+      SettingsPage._tgKarta(`
+        <p class="text-sm text-gray-600 mb-2">${t('bot.drHelp')}</p>
+        <div id="tg-qr" class="flex justify-center my-3"><p class="text-sm text-gray-400">…</p></div>
+        <p class="text-sm text-gray-600 text-center mb-2">${t('bot.drQrHelp')}</p>
+        <div class="text-center text-sm text-gray-500 mb-3">${t('bot.qrManual')}
+          <div class="font-mono text-lg font-bold text-gray-900 mt-1" style="user-select:all;letter-spacing:.08em">${esc(r.kod)}</div>
+        </div>
+        <p id="tg-izoh" class="text-sm text-amber-700 text-center mb-3" style="display:none"></p>
+        <div class="flex flex-wrap gap-3 justify-center">
+          <a class="btn btn-secondary" href="${esc(r.havola)}" target="_blank" rel="noopener">Telegram ↗</a>
+          <button id="tg-tekshir-btn" class="btn btn-primary" onclick="SettingsPage.tgTekshir()">${t('bot.drCheck')}</button>
+          <button class="btn btn-secondary" onclick="SettingsPage.tgYukla()">${t('common.close')}</button>
+        </div>`);
+      SettingsPage._tgQrChiz(r.havola);
+      SettingsPage._tgKuzat(r.muddat);
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 8000);
+      if (btn) setLoading(btn, false);
+    } finally {
+      SettingsPage._tgBand = false;
+    }
+  },
+
+  async _tgQrChiz(havola) {
+    const joy = () => document.getElementById('tg-qr');
+    try {
+      const qrcode = await AssetLoader.qrcode();
+      const q = qrcode(0, 'M');
+      q.addData(havola);
+      q.make();
+      const svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      if (!joy() || SettingsPage._tg?.havola !== havola) return;
+      joy().innerHTML = `<div style="width:200px;height:200px;border:1px solid #e5e7eb;border-radius:12px;padding:6px;background:#fff">${svg}</div>`;
+    } catch (e) {
+      if (joy()) joy().innerHTML = `<p class="text-sm text-amber-700">${t('bot.qrFail')}</p>`;
+    }
+  },
+
+  // QR ochiq turganda har 5 soniyada holatni tekshiradi; ulansa karta o'zi yangilanadi
+  _tgKuzat(muddat) {
+    clearInterval(SettingsPage._tgTimer);
+    const tugash = Date.parse(muddat) || (Date.now() + 15 * 60 * 1000);
+    SettingsPage._tgTimer = setInterval(async () => {
+      if (!document.getElementById('tg-qr')) { SettingsPage._tgTozala(); return; }
+      if (Date.now() > tugash) {
+        SettingsPage._tgTozala();
+        SettingsPage._tgKarta(`<p class="text-sm text-amber-700 mb-3">${t('bot.drExpired')}</p>
+          <button id="tg-ulash-btn" class="btn btn-primary" onclick="SettingsPage.tgUlash()">${t('bot.drConnect')}</button>`);
+        return;
+      }
+      try {
+        const h = await DB.insultNazorat(null, 'tg_holat');
+        if (h?.ulangan && document.getElementById('tg-qr')) {
+          showToast(t('bot.drLinkedToast'), 'success', 6000);
+          SettingsPage._tgHolatChiz(h);
+        }
+      } catch (e) { /* keyingi urinishda */ }
+    }, 5000);
+  },
+
+  _tgTozala() {
+    clearInterval(SettingsPage._tgTimer);
+    SettingsPage._tgTimer = null;
+    SettingsPage._tg = null;
+  },
+
+  async tgTekshir() {
+    const btn = document.getElementById('tg-tekshir-btn');
+    if (!btn || btn.disabled) return;
+    setLoading(btn, true, '…');
+    try {
+      const h = await DB.insultNazorat(null, 'tg_holat');
+      if (h?.ulangan) {
+        showToast(t('bot.drLinkedToast'), 'success', 6000);
+        SettingsPage._tgHolatChiz(h);
+        return;
+      }
+      const iz = document.getElementById('tg-izoh');
+      if (iz) { iz.textContent = t('bot.drNotYet'); iz.style.display = ''; }
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 8000);
+    }
+    if (document.getElementById('tg-tekshir-btn')) setLoading(btn, false);
+  },
+
+  async tgUz() {
+    if (SettingsPage._tgBand) return;
+    if (!confirm(t('bot.drUnlinkConfirm'))) return;
+    SettingsPage._tgBand = true;
+    const btn = document.getElementById('tg-uz-btn');
+    if (btn) setLoading(btn, true, '…');
+    try {
+      await DB.insultNazorat(null, 'tg_uz');
+      showToast(t('bot.drUnlinked'), 'success');
+      SettingsPage._tgHolatChiz({ ulangan: false });
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 8000);
+      if (btn) setLoading(btn, false);
+    } finally {
+      SettingsPage._tgBand = false;
+    }
   },
 
   // Muassasa — foydalanuvchi BIR MARTA o'zi tanlaydi, keyin qulflanadi.

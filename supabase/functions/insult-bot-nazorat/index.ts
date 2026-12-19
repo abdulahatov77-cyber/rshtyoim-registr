@@ -2,6 +2,7 @@
 // Supabase Edge Function: insult-bot-nazorat
 // Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, bemor savoliga javob, holat/javoblarni o'qish.
 // «Javob kutayotgan savollar» sahifasi: amal 'savollar' — faqat foydalanuvchi RLS orqali ko'ra oladigan bemorlarning savollari.
+// Sozlamalar: amallar 'tg_holat' / 'tg_kod' / 'tg_uz' — shifokorning o'z Telegramini botga ulash (bemor savoli xabarnomasi).
 //  - JWT majburiy. Ko'rish: foydalanuvchi insult_qabul yozuvini RLS orqali ko'ra olsa (shifokor, admin, rahbar, super admin).
 //  - Yozish: insult_nazorat_yozish_ruxsat() — faqat Shifokor (o'z muassasasi) va super admin.
 //  - Bot bazasiga ulanish: yopiq bot_ulanish jadvali + registr_nazorat(p_kalit, ...) (service_role kaliti kerak emas).
@@ -23,7 +24,22 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const VAQT_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob']);
-const JAVOB_MAX = 750; // savol iqtibosi bilan birga Telegram xabari 1000 belgidan oshmasin
+const JAVOB_MAX = 750;
+const SHIFOKOR_AMAL = new Set(['tg_holat', 'tg_kod', 'tg_uz']);
+const BOT_USERNAME = 'INSULTNAZORAT';
+const TG_KOD_MUDDATI_MS = 15 * 60 * 1000;
+
+// Shifokor kodi 10 belgi (bemor kodi 8 belgi) — bot ularni uzunligidan ajratadi
+function shifokorKod(): string {
+  const alfavit = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 belgi, O/0/I/1 yo'q
+  const b = new Uint8Array(10);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => alfavit[x & 31]).join('');
+}
+async function sha256(s: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 const matn = (v: unknown, max: number) => (typeof v === 'string' ? v.trim() : '').slice(0, max + 1);
 
@@ -68,6 +84,34 @@ function botRpc(cfg: any, amal: string, p_data: unknown) {
   });
 }
 
+// Shifokorning o'z Telegrami: holat / yangi QR kod / uzish. Profil faqat JWT dan olinadi.
+async function shifokorTelegram(amal: string, userId: string) {
+  const db = serviceDb();
+  const { data: pr } = await db.from('profiles').select('role, full_name').eq('id', userId).maybeSingle();
+  if (!pr || !pr.role || pr.role === 'pending') return json(403, { error: 'Akkauntingiz hali tasdiqlanmagan' });
+  const cfg = await botSozlama(db);
+  if (!cfg) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+  const p_data: Record<string, unknown> = { yuboruvchi_id: userId, yuboruvchi_fio: pr.full_name || null };
+  let kod = '', muddat = '';
+  if (amal === 'tg_kod') {
+    kod = shifokorKod();
+    muddat = new Date(Date.now() + TG_KOD_MUDDATI_MS).toISOString();
+    Object.assign(p_data, { kod_hash: await sha256(kod), muddat });
+  }
+  const botAmal = amal === 'tg_kod' ? 'shifokor_kod' : amal === 'tg_uz' ? 'shifokor_uz' : 'shifokor_holat';
+  let resp: Response;
+  try { resp = await botRpc(cfg, botAmal, p_data); } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    console.error('Bot bazasi xatosi', botAmal, resp.status, (await resp.text()).slice(0, 300));
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const natija = await resp.json();
+  if (amal === 'tg_kod') return json(200, { ok: true, kod, muddat, havola: `https://t.me/${BOT_USERNAME}?start=${kod}` });
+  return json(200, natija);
+}
+
 // Javob kutayotgan savollar: bot bazasidagi ochiq savollar → foydalanuvchi RLS orqali ko'ra oladigan bemorlargagina
 async function savollarRoyxati(userDb: any) {
   const cfg = await botSozlama(serviceDb());
@@ -106,8 +150,9 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json(400, { error: 'Noto\'g\'ri so\'rov' }); }
   const id = String(body?.id || '');
   const amal = String(body?.amal || '');
-  if (amal !== 'holat' && amal !== 'savollar' && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
-  if (amal !== 'savollar' && !UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
+  const bemorsiz = amal === 'savollar' || SHIFOKOR_AMAL.has(amal);
+  if (amal !== 'holat' && !bemorsiz && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
+  if (!bemorsiz && !UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
 
   // 1) Foydalanuvchi va ruxsat
   const userDb = createClient(SUPABASE_URL, SUPABASE_ANON, { global: { headers: { Authorization: auth } } });
@@ -115,6 +160,7 @@ Deno.serve(async (req: Request) => {
   if (uErr || !u?.user) return json(401, { error: 'Sessiya muddati tugagan, qayta kiring' });
 
   if (amal === 'savollar') return savollarRoyxati(userDb);
+  if (SHIFOKOR_AMAL.has(amal)) return shifokorTelegram(amal, u.user.id);
   const { data: korinadi, error: kErr } = await userDb.from('insult_qabul').select('id').eq('id', id).maybeSingle();
   if (kErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
   if (!korinadi) return json(403, { error: 'Bu bemorni ko\'rishga ruxsatingiz yo\'q' });
