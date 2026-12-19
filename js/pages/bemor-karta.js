@@ -2486,6 +2486,12 @@ const BemorKartaPage = {
     }
     if (BemorKartaPage._activeTab !== 8 || BemorKartaPage._patient?.id !== p.id) return;
     BemorKartaPage._nzHolat = h;
+    // Nazoratdan chiqarilgan bemor: avvalgi tarix faqat o'qish uchun ko'rsatiladi
+    let chiqarilgan = null;
+    if (!h.bemor_bor && h.nazorat_tugadi && h.tarix) {
+      chiqarilgan = h.nazorat_tugadi;
+      h = { ...h.tarix, bemor_bor: true, bog_langan: false, yoza_oladi: false };
+    }
     if (!h.bemor_bor) {
       el.innerHTML = `<div class="card p-6"><h3 class="card-title mb-2">🧠 ${t('nz.title')}</h3><p class="text-sm text-gray-600">${t('nz.notSent')}</p></div>`;
       return;
@@ -2497,7 +2503,7 @@ const BemorKartaPage = {
     const tayinlovlar = h.tayinlovlar || [];
     const xabarlar = h.xabarlar || [];
     const savollar = h.savollar || [];
-    const ochiqSoni = savollar.filter(q => !q.javob_vaqt).length;
+    const ochiqSoni = chiqarilgan ? 0 : savollar.filter(q => !q.javob_vaqt).length;
     BemorKartaPage._nzBadgeQoy(ochiqSoni);
     BemorKartaPage._nzSavollar = savollar;
     if (BemorKartaPage._nzSavolId && !savollar.some(q => q.id === BemorKartaPage._nzSavolId && !q.javob_vaqt)) BemorKartaPage._nzSavolId = null;
@@ -2547,12 +2553,19 @@ const BemorKartaPage = {
 
     el.innerHTML = `
       <div class="card p-5 mb-4 flex items-center justify-between gap-3 flex-wrap">
-        <div class="text-sm">${h.bog_langan
-          ? `<span class="inline-block rounded-full bg-green-500 mr-2" style="width:10px;height:10px"></span>${t('nz.linked')} · ${fmt(h.bog_langan_vaqt)}`
-          : `<span class="inline-block rounded-full bg-amber-500 mr-2" style="width:10px;height:10px"></span>${t('nz.notLinked')}`}</div>
+        <div class="text-sm">
+          ${chiqarilgan
+            ? `<span class="inline-block rounded-full bg-gray-400 mr-2" style="width:10px;height:10px"></span>${t('nz.removedStatus', { date: fmtSana(chiqarilgan) })}`
+            : (h.bog_langan
+              ? `<span class="inline-block rounded-full bg-green-500 mr-2" style="width:10px;height:10px"></span>${t('nz.linked')} · ${fmt(h.bog_langan_vaqt)}`
+              : `<span class="inline-block rounded-full bg-amber-500 mr-2" style="width:10px;height:10px"></span>${t('nz.notLinked')}`)}
+          <div class="mt-2">📅 ${t('nz.nextVisit')}: <span class="font-semibold">${h.keyingi_tashrif ? fmtSana(h.keyingi_tashrif) : esc(t('nz.visitNotSet'))}</span></div>
+        </div>
         <button class="btn btn-secondary" onclick="BemorKartaPage.loadTab(8)">${t('nz.refresh')}</button>
       </div>
-      ${yoza ? '' : `<div class="card p-4 mb-4 text-sm text-gray-600">${t('nz.readOnly')}</div>`}
+      ${chiqarilgan
+        ? `<div class="card p-4 mb-4 text-sm" style="background:#f8fafc;border:1px solid #e2e8f0">${t('nz.removedHistory')}</div>`
+        : (yoza ? '' : `<div class="card p-4 mb-4 text-sm text-gray-600">${t('nz.readOnly')}</div>`)}
 
       <div class="card p-5 mb-4">
         <h3 class="card-title mb-3">💊 ${t('nz.drugs')}</h3>
