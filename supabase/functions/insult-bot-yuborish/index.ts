@@ -7,6 +7,7 @@
 //  - bot bazasiga ulanish sozlamasi registr bazasidagi yopiq bot_ulanish jadvalida (faqat service_role o'qiydi);
 //    bot bazasiga yozish maxfiy kalit bilan himoyalangan qabul_registrdan() funksiyasi orqali (service_role kaliti kerak emas)
 //  - shifokor botda bemorni «nazoratdan chiqargan» bo'lsa, bemor qayta yuborilishi mumkin (bot bazasi yozuvni yangilaydi)
+//  - amal 'yangi_kod': yuborilgan bemorga yangi bog'lash kodi (eski kod bekor; telefon almashganda ham ishlaydi)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -50,6 +51,34 @@ async function botdaChiqarilgan(cfg: any, id: string): Promise<boolean> {
   } catch (_e) {
     return false;
   }
+}
+
+// Yuborilgan bemorga yangi bog'lash kodi (registr_yangi_kod, bot bazasi)
+async function yangiKodBer(db: any, cfg: any, id: string) {
+  const { data: mavjud } = await db.from('insult_bot_yuborish').select('status').eq('qabul_id', id).maybeSingle();
+  if (!mavjud || mavjud.status !== 'yuborilgan') return json(409, { code: 'not_sent', error: 'Bemor hali botga yuborilmagan' });
+  const kod = yangiKod();
+  const muddat = new Date(Date.now() + KOD_MUDDATI_KUN * 86400000).toISOString();
+  let resp: Response;
+  try {
+    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_yangi_kod`, {
+      method: 'POST',
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit, p_registr_id: id, p_kod_hash: await sha256(kod), p_muddat: muddat }),
+    });
+  } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi (internet yoki server xatosi). Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    console.error('Bot bazasi xatosi yangi_kod', resp.status, (await resp.text()).slice(0, 200));
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const natija = await resp.json();
+  if (natija?.ok) {
+    return json(200, { ok: true, kod, muddat, bog_langan: natija.bog_langan === true, havola: `https://t.me/${BOT_USERNAME}?start=${kod}` });
+  }
+  if (natija?.sabab === 'tugagan') return json(409, { code: 'removed', error: 'Bemor nazoratdan chiqarilgan. Uni botga qayta yuboring.' });
+  return json(404, { code: 'not_sent', error: 'Bemor bot bazasida topilmadi' });
 }
 
 const son = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n; };
@@ -111,6 +140,7 @@ Deno.serve(async (req: Request) => {
   const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
   const { data: cfg } = await db.from('bot_ulanish').select('url, anon_key, kalit').eq('id', 1).maybeSingle();
   if (!cfg?.url || !cfg?.anon_key || !cfg?.kalit) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+  if (body?.amal === 'yangi_kod') return await yangiKodBer(db, cfg, id);
 
   // 2) Yuborishni "band qilish": bir vaqtda ikki marta bosilsa ham faqat bittasi o'tadi
   const hozir = new Date().toISOString();

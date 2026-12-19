@@ -996,6 +996,17 @@ const DB = {
     throw err;
   },
 
+  // Yuborilgan bemorga yangi bog'lash kodi (eski kod bekor bo'ladi)
+  async insultBotYangiKod(id) {
+    const { data, error } = await getSupabase().functions.invoke('insult-bot-yuborish', { body: { id, amal: 'yangi_kod' } });
+    if (!error) return data;
+    let body = null;
+    try { body = await error.context.json(); } catch (e) { /* tarmoq xatosi */ }
+    const err = new Error((body && body.error) || t('bot.networkError'));
+    err.code = body && body.code;
+    throw err;
+  },
+
   async insultSavollar() {
     return this.insultNazorat(null, 'savollar');
   },
