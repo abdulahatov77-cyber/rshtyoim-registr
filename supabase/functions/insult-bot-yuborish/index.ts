@@ -6,6 +6,7 @@
 //  - takroriy yuborish: insult_bot_yuborish.qabul_id (PK) + bot bazasida registr_id UNIQUE
 //  - bot bazasiga ulanish sozlamasi registr bazasidagi yopiq bot_ulanish jadvalida (faqat service_role o'qiydi);
 //    bot bazasiga yozish maxfiy kalit bilan himoyalangan qabul_registrdan() funksiyasi orqali (service_role kaliti kerak emas)
+//  - shifokor botda bemorni «nazoratdan chiqargan» bo'lsa, bemor qayta yuborilishi mumkin (bot bazasi yozuvni yangilaydi)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -35,6 +36,22 @@ async function sha256(s: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
 }
+// Bot bazasida bemor nazoratdan chiqarilganmi (registr_nazorat 'holat': bemor_bor=false + nazorat_tugadi)
+async function botdaChiqarilgan(cfg: any, id: string): Promise<boolean> {
+  try {
+    const r = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat`, {
+      method: 'POST',
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit, p_amal: 'holat', p_data: { registr_id: id } }),
+    });
+    if (!r.ok) return false;
+    const h = await r.json();
+    return h?.bemor_bor === false && !!h?.nazorat_tugadi;
+  } catch (_e) {
+    return false;
+  }
+}
+
 const son = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n; };
 
 function botPayload(p: any, yuboruvchi: string, kodHash: string, muddat: string) {
@@ -103,7 +120,9 @@ Deno.serve(async (req: Request) => {
     if (ins.error.code !== '23505') return json(500, { error: 'Holatni saqlab bo\'lmadi' });
     const { data: mavjud } = await db.from('insult_bot_yuborish').select('*').eq('qabul_id', id).single();
     if (!mavjud) return json(500, { error: 'Holatni o\'qib bo\'lmadi' });
-    if (mavjud.status === 'yuborilgan') return json(409, { code: 'already_sent', error: 'Bu bemor avval yuborilgan', yuborilgan_vaqt: mavjud.yuborilgan_vaqt });
+    if (mavjud.status === 'yuborilgan' && !(await botdaChiqarilgan(cfg, id))) {
+      return json(409, { code: 'already_sent', error: 'Bu bemor avval yuborilgan', yuborilgan_vaqt: mavjud.yuborilgan_vaqt });
+    }
     const yangi = Date.now() - new Date(mavjud.updated_at).getTime() < JARAYON_MUDDATI_MS;
     if (mavjud.status === 'jarayonda' && yangi) return json(409, { code: 'busy', error: 'Yuborish davom etmoqda, biroz kuting' });
     const { data: olindi } = await db.from('insult_bot_yuborish')
