@@ -2316,7 +2316,16 @@ const BemorKartaPage = {
     const p = BemorKartaPage._patient;
     if (!p?.id) return;
     try {
-      BemorKartaPage._botHolat = await DB.insultBotHolat(p.id);
+      let h = await DB.insultBotHolat(p.id);
+      if (h && h.status === 'yuborilgan') {
+        // Shifokor botda bemorni nazoratdan chiqargan bo'lsa — yuborishdan oldingi holat (qayta yuborish mumkin)
+        try {
+          const nz = await DB.insultNazorat(p.id, 'holat');
+          if (nz && nz.bemor_bor === false && nz.nazorat_tugadi) h = null;
+        } catch (e) { /* bot holatini o'qib bo'lmasa registrdagi holat qoladi */ }
+      }
+      if (BemorKartaPage._patient?.id !== p.id) return;
+      BemorKartaPage._botHolat = h;
       BemorKartaPage.botTugmaYangila(BemorKartaPage._botHolat);
     } catch (e) {
       // holat o'qib bo'lmasa tugma oddiy ko'rinishda qoladi; yuborishda server qayta tekshiradi
