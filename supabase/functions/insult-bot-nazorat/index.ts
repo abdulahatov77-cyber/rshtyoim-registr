@@ -26,7 +26,7 @@ const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob']);
 const JAVOB_MAX = 750;
 const SHIFOKOR_AMAL = new Set(['tg_holat', 'tg_kod', 'tg_uz']);
-const BOT_USERNAME = 'INSULTNAZORAT';
+const BOT_USERNAME = 'InsultNazoratUzBot';
 const TG_KOD_MUDDATI_MS = 15 * 60 * 1000;
 
 // Shifokor kodi 10 belgi (bemor kodi 8 belgi) — bot ularni uzunligidan ajratadi

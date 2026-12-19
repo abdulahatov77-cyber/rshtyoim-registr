@@ -11,7 +11,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const BOT_USERNAME = 'INSULTNAZORAT';
+const BOT_USERNAME = 'InsultNazoratUzBot';
 const KOD_MUDDATI_KUN = 3;
 const JARAYON_MUDDATI_MS = 2 * 60 * 1000;
 
