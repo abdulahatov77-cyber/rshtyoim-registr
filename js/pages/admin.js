@@ -116,6 +116,10 @@ const AdminPage = {
     // Galochka bilan boshqariladigan rol ruxsatlari (rol_ruxsatlari.sql).
     // Jadval hali yaratilmagan bo'lsa bo'sh qoladi va statik ko'rinish ishlaydi.
     AdminPage._ruxsatlar = await DB.rolRuxsatlari().catch(() => []);
+    // «Nazorat yubora oladi» galochkasi — ruxsat berilgan shifokorlar (faqat super admin ko'radi)
+    AdminPage._nazoratSet = isSuperAdmin
+      ? new Set(await DB.insultNazoratShifokorlar().catch(() => []))
+      : null;
 
     if (!AdminPage._selViloyat) {
       AdminPage._selViloyat = Object.keys(APP_CONFIG.MUASSASALAR)[0] || '';
@@ -490,12 +494,14 @@ const AdminPage = {
     return `${jamiChiziq}<table class="data-table">
       <thead><tr>
         <th>#</th><th>Email</th><th>${t('common.fullName')}</th><th>${t('admin.roleLabel')}</th>
-        <th>${t('admin.regionFacility')}</th><th>${t('admin.registeredDate')}</th><th style="min-width:300px">${t('common.actions')}</th>
+        <th>${t('admin.regionFacility')}</th><th>${t('admin.registeredDate')}</th>
+        ${AdminPage._nazoratSet ? `<th>${t('admin.nazoratCol')}</th>` : ''}
+        <th style="min-width:300px">${t('common.actions')}</th>
       </tr></thead>
       <tbody>
         ${pageList.length
           ? pageList.map((p,i) => AdminPage.renderRow(p, from+i+1)).join('')
-          : `<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--text-gray)">${icon('inbox',24)}<br><span style="font-size:13px">${t('admin.noUsers')}</span></td></tr>`}
+          : `<tr><td colspan="${AdminPage._nazoratSet ? 8 : 7}" style="text-align:center;padding:40px;color:var(--text-gray)">${icon('inbox',24)}<br><span style="font-size:13px">${t('admin.noUsers')}</span></td></tr>`}
       </tbody>
     </table>${paginationHtml}`;
   },
@@ -544,6 +550,12 @@ const AdminPage = {
         </div>
       </td>
       <td style="font-size:12px;color:var(--slate-600)">${p.created_at?new Date(p.created_at).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric'}):'—'}</td>
+      ${AdminPage._nazoratSet ? `<td style="font-size:12px;white-space:nowrap">${p.role === 'user'
+        ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+             <input type="checkbox" ${AdminPage._nazoratSet.has(p.id) ? 'checked' : ''}
+               onchange="AdminPage.nazoratRuxsat('${p.id}',this.checked,this)">
+             <span>${t('admin.nazoratCan')}</span></label>`
+        : '<span style="color:var(--text-gray)">—</span>'}</td>` : ''}
       <td>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <select id="role-${p.id}" onchange="AdminPage.changeRole('${p.id}',this.value)"
@@ -578,6 +590,23 @@ const AdminPage = {
         </div>
       </td>
     </tr>`;
+  },
+
+  async nazoratRuxsat(userId, ruxsat, el) {
+    if (!AdminPage._isSuperAdmin || !AdminPage._nazoratSet) return;
+    if (el) el.disabled = true;
+    const p = AdminPage._profiles.find(x => x.id === userId);
+    const nom = p?.fio || p?.full_name || p?.email || '';
+    try {
+      await DB.insultNazoratRuxsatSaqla(userId, ruxsat);
+      if (ruxsat) AdminPage._nazoratSet.add(userId); else AdminPage._nazoratSet.delete(userId);
+      showToast(t(ruxsat ? 'admin.nazoratOn' : 'admin.nazoratOff', { name: nom }), 'success');
+    } catch (err) {
+      showToast('❌ ' + err.message, 'error');
+      if (el) el.checked = !ruxsat;
+    } finally {
+      if (el) el.disabled = false;
+    }
   },
 
   async changeRole(userId, role) {
