@@ -2299,7 +2299,10 @@ const BemorKartaPage = {
       return `<button class="${base} bg-white/20 text-white opacity-70 cursor-wait" disabled>${t('bot.sending')}</button>`;
     }
     if (h && h.status === 'yuborilgan') {
-      return `<button class="${base} bg-emerald-600/90 text-white cursor-default" disabled title="${esc(Utils.formatDateTime(h.yuborilgan_vaqt))}">✓ ${t('bot.sent')}</button>`;
+      return `<span class="flex items-center gap-2 flex-wrap">
+        <button class="${base} bg-emerald-600/90 text-white cursor-default" disabled title="${esc(Utils.formatDateTime(h.yuborilgan_vaqt))}">✓ ${t('bot.sent')}</button>
+        <button class="${base} bg-white text-purple-800 hover:bg-purple-50" onclick="BemorKartaPage.botYangiKod()" title="${esc(t('bot.newCodeHint'))}">🔑 ${t('bot.newCode')}</button>
+      </span>`;
     }
     if (h && h.status === 'xato') {
       return `<button class="${base} bg-red-600/90 hover:bg-red-600 text-white" onclick="BemorKartaPage.botgaYuborish()" title="${esc(h.xato_matn || '')}">${t('bot.retry')}</button>`;
@@ -2366,6 +2369,23 @@ const BemorKartaPage = {
     }
   },
 
+  // Yangi bog'lash kodi: bemor kodni yo'qotgan, muddati o'tgan yoki telefonini almashtirgan bo'lsa
+  async botYangiKod() {
+    const p = BemorKartaPage._patient;
+    if (!p?.id || BemorKartaPage._botBusy) return;
+    if (!confirm(t('bot.newCodeConfirm'))) return;
+    BemorKartaPage._botBusy = true;
+    try {
+      const r = await DB.insultBotYangiKod(p.id);
+      BemorKartaPage.botKodOyna(r);
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 9000);
+      if (e.code === 'removed' || e.code === 'not_sent') await BemorKartaPage.botHolatYukla();
+    } finally {
+      BemorKartaPage._botBusy = false;
+    }
+  },
+
   // Bog'lash oynasi: QR kod (t.me/<bot>?start=KOD) + zaxira sifatida kodning o'zi.
   // QR brauzerda yasaladi; kod va havola hech qayerda saqlanmaydi.
   HAVOLA_RE: /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Z0-9]{4,16}$/,
@@ -2383,6 +2403,7 @@ const BemorKartaPage = {
         <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6" style="max-height:calc(100vh - 32px);overflow-y:auto">
           <h3 class="text-lg font-bold text-gray-900 mb-2">🧠 ${t('bot.qrTitle')}</h3>
           <p class="text-sm text-gray-600 mb-4">${t('bot.qrHelp')}</p>
+          ${r.bog_langan ? `<p class="text-sm mb-4 p-2 rounded" style="background:#fefce8;border:1px solid #fde68a;color:#854d0e">${t('bot.newCodeLinked')}</p>` : ''}
           <div id="bot-qr" class="flex justify-center mb-3" style="min-height:120px"><span class="text-sm text-gray-400" style="align-self:center">…</span></div>
           <ol class="text-sm text-gray-700 mb-3" style="background:#f5f3ff;border:1px solid #ede9fe;border-radius:12px;padding:10px 14px 10px 32px;list-style:decimal;line-height:1.7">
             <li>${t('bot.qrStep1')}</li><li>${t('bot.qrStep2')}</li><li>${t('bot.qrStep3')}</li>
