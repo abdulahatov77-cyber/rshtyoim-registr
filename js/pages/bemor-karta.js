@@ -2315,6 +2315,12 @@ const BemorKartaPage = {
   async botHolatYukla() {
     const p = BemorKartaPage._patient;
     if (!p?.id) return;
+    // «Nazorat yubora oladi» galochkasi yo'q shifokorga tugma ko'rsatilmaydi (server ham ruxsat bermaydi)
+    const ruxsat = await DB.insultNazoratRuxsatim().catch(() => true);
+    if (!ruxsat) {
+      document.getElementById('bot-yuborish-wrap')?.remove();
+      return;
+    }
     try {
       let h = await DB.insultBotHolat(p.id);
       if (h && h.status === 'yuborilgan') {

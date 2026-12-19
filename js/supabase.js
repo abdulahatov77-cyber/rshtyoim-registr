@@ -967,6 +967,25 @@ const DB = {
     return (data && data[0]) || null;
   },
 
+  // «Nazorat yubora oladi» galochkasi (faqat super admin boshqaradi)
+  async insultNazoratRuxsatim() {
+    const { data, error } = await getSupabase().rpc('insult_nazorat_ruxsatim');
+    if (error) throw error;
+    return data === true;
+  },
+
+  async insultNazoratShifokorlar() {
+    const { data, error } = await getSupabase().rpc('insult_nazorat_shifokorlar');
+    if (error) throw error;
+    return (data || []).map(r => (typeof r === 'string' ? r : r.insult_nazorat_shifokorlar));
+  },
+
+  async insultNazoratRuxsatSaqla(profilId, ruxsat) {
+    const { data, error } = await getSupabase().rpc('insult_nazorat_ruxsat_saqla', { p_profil: profilId, p_ruxsat: !!ruxsat });
+    if (error) throw error;
+    return data === true;
+  },
+
   async insultBotYubor(id) {
     const { data, error } = await getSupabase().functions.invoke('insult-bot-yuborish', { body: { id } });
     if (!error) return data;
