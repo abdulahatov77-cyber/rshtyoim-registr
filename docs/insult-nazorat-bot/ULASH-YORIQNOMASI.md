@@ -20,7 +20,7 @@ joylangan (`verify_jwt: true`).
 Bot (`insult-nazorat-bot/bot.py`) hozircha bazaga ulanmagan. `/start KOD` ni qabul qilish uchun botga bot loyihasining
 `service_role` kaliti (faqat bot serverida, muhit o'zgaruvchisi sifatida) va `supabase` kutubxonasi kerak:
 `sb.rpc('bogla_telegram', {'p_kod': kod, 'p_chat_id': message.chat.id}).execute()`.
-Kodni Telegram `https://t.me/INSULTNAZORAT?start=KOD` havolasi ham to'g'ridan yuboradi.
+Kodni Telegram `https://t.me/InsultNazoratUzBot?start=KOD` havolasi ham to'g'ridan yuboradi.
 
 ## Yuborilgan maydonlar
 id (registr_id), kt_no, fio, tugilgan_sana/yil, jins, viloyat, muassasa, qabul_vaqt, insult_turi, status, muolaja_turi,

@@ -501,3 +501,22 @@ begin
 end $$;
 revoke all on function public.bot_shifokor_javob(bigint, bigint, text) from public, anon, authenticated;
 grant execute on function public.bot_shifokor_javob(bigint, bigint, text) to service_role;
+
+-- ===== Bot o'z @nomini yozib qo'yadi (registr QR havolasi uchun ma'lumot) =====
+create table if not exists public.bot_info (
+  id int primary key default 1 check (id = 1),
+  username text not null,
+  yangilangan timestamptz not null default now()
+);
+alter table public.bot_info enable row level security;
+revoke all on public.bot_info from anon, authenticated;
+
+create or replace function public.bot_nom_saqla(p_nom text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_nom is null or p_nom !~ '^[A-Za-z0-9_]{5,32}$' then raise exception 'noto''g''ri nom'; end if;
+  insert into public.bot_info (id, username, yangilangan) values (1, p_nom, now())
+  on conflict (id) do update set username = excluded.username, yangilangan = now();
+end $$;
+revoke all on function public.bot_nom_saqla(text) from public, anon, authenticated;
+grant execute on function public.bot_nom_saqla(text) to service_role;
