@@ -1000,6 +1000,11 @@ const DB = {
     return this.insultNazorat(null, 'savollar');
   },
 
+  // Super admin: shifokorlar bo'yicha nazoratdagi bemorlar (bot bazasidan)
+  async insultNazoratHisobot() {
+    return this.insultNazorat(null, 'hisobot');
+  },
+
   async insultNazorat(id, amal, extra = {}) {
     const { data, error } = await getSupabase().functions.invoke('insult-bot-nazorat', { body: { id, amal, ...extra } });
     if (!error) return data;
