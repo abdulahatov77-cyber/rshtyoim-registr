@@ -2351,27 +2351,85 @@ const BemorKartaPage = {
     }
   },
 
+  // Bog'lash oynasi: QR kod (t.me/<bot>?start=KOD) + zaxira sifatida kodning o'zi.
+  // QR brauzerda yasaladi; kod va havola hech qayerda saqlanmaydi.
+  HAVOLA_RE: /^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=[A-Z0-9]{4,16}$/,
+
   botKodOyna(r) {
     const old = document.getElementById('bot-kod-oyna');
     if (old) old.remove();
     const muddat = r.muddat ? Utils.formatDateTime(r.muddat) : '';
+    const havola = BemorKartaPage.HAVOLA_RE.test(String(r.havola || '')) ? r.havola : '';
+    BemorKartaPage._botKod = { kod: r.kod, havola, muddat };
     const el = document.createElement('div');
     el.id = 'bot-kod-oyna';
     el.innerHTML = `
       <div class="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-[10000] p-4">
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-          <h3 class="text-lg font-bold text-gray-900 mb-2">🧠 ${t('bot.codeTitle')}</h3>
-          <p class="text-sm text-gray-600 mb-4">${t('bot.codeHelp')}</p>
-          <div class="text-center text-3xl font-mono font-bold tracking-widest text-purple-700 bg-purple-50 border border-purple-100 rounded-xl py-3 mb-2 select-all">${esc(r.kod)}</div>
-          <p class="text-xs text-gray-500 text-center mb-4">${t('bot.codeExpires', { date: esc(muddat) })}</p>
-          <p class="text-xs text-red-600 mb-4">${t('bot.codeOnce')}</p>
-          <div class="flex gap-2 justify-end">
-            <button class="btn btn-secondary" onclick="BemorKartaPage.botKodNusxa('${esc(r.havola)}')">${t('bot.copyLink')}</button>
-            <button class="btn btn-primary" onclick="document.getElementById('bot-kod-oyna').remove()">${t('common.close')}</button>
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6" style="max-height:calc(100vh - 32px);overflow-y:auto">
+          <h3 class="text-lg font-bold text-gray-900 mb-2">🧠 ${t('bot.qrTitle')}</h3>
+          <p class="text-sm text-gray-600 mb-4">${t('bot.qrHelp')}</p>
+          <div id="bot-qr" class="flex justify-center mb-3" style="min-height:120px"><span class="text-sm text-gray-400" style="align-self:center">…</span></div>
+          <ol class="text-sm text-gray-700 mb-3" style="background:#f5f3ff;border:1px solid #ede9fe;border-radius:12px;padding:10px 14px 10px 32px;list-style:decimal;line-height:1.7">
+            <li>${t('bot.qrStep1')}</li><li>${t('bot.qrStep2')}</li><li>${t('bot.qrStep3')}</li>
+          </ol>
+          <div class="text-center text-sm text-gray-500 mb-1">${t('bot.qrManual')}
+            <span class="font-mono font-bold text-purple-700" style="user-select:all;font-size:20px;letter-spacing:.15em;margin-left:4px">${esc(r.kod)}</span></div>
+          <p class="text-xs text-gray-500 text-center mb-2">${t('bot.codeExpires', { date: esc(muddat) })}</p>
+          <p class="text-xs text-red-600 mb-4">${t('bot.qrOnce')}</p>
+          <div class="flex gap-2 justify-end flex-wrap">
+            <button id="bot-qr-print" class="btn btn-secondary" disabled onclick="BemorKartaPage.botQrChop()">🖨️ ${t('bot.print')}</button>
+            ${havola ? `<button class="btn btn-secondary" onclick="BemorKartaPage.botKodNusxa('${esc(havola)}')">${t('bot.copyLink')}</button>` : ''}
+            <button class="btn btn-primary" onclick="BemorKartaPage.botKodYop()">${t('common.close')}</button>
           </div>
         </div>
       </div>`;
     document.body.appendChild(el);
+    BemorKartaPage._botQrChiz(havola);
+  },
+
+  botKodYop() {
+    BemorKartaPage._botKod = null;
+    document.getElementById('bot-kod-oyna')?.remove();
+  },
+
+  async _botQrChiz(havola) {
+    const joy = () => document.getElementById('bot-qr');
+    if (!havola) { if (joy()) joy().innerHTML = `<p class="text-sm text-amber-700">${t('bot.qrFail')}</p>`; return; }
+    try {
+      const qrcode = await AssetLoader.qrcode();
+      const q = qrcode(0, 'M');
+      q.addData(havola);
+      q.make();
+      const svg = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+      if (!joy() || BemorKartaPage._botKod?.havola !== havola) return;
+      joy().innerHTML = `<div style="width:240px;height:240px;border:1px solid #e5e7eb;border-radius:12px;padding:6px;background:#fff">${svg}</div>`;
+      BemorKartaPage._botKod.svg = svg;
+      const pb = document.getElementById('bot-qr-print');
+      if (pb) pb.disabled = false;
+    } catch (e) {
+      if (joy()) joy().innerHTML = `<p class="text-sm text-amber-700">${t('bot.qrFail')}</p>`;
+    }
+  },
+
+  // Bemorga beriladigan varaq: QR, qadamlar va zaxira kod (bemorning shaxsiy ma'lumoti yo'q)
+  botQrChop() {
+    const k = BemorKartaPage._botKod;
+    if (!k?.svg) return;
+    const w = window.open('', '_blank', 'width=600,height=800');
+    if (!w) { showToast(t('bot.qrFail'), 'error', 6000); return; }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>INSULT NAZORAT</title>
+      <style>body{font-family:system-ui,sans-serif;text-align:center;padding:32px;color:#111}h1{font-size:22px;margin:0 0 12px}
+      p{font-size:15px;line-height:1.5;margin:0 0 16px}.qr{width:300px;height:300px;margin:0 auto 16px}ol{display:inline-block;text-align:left;font-size:15px;line-height:1.8;margin:0 0 16px}
+      .kod{font-family:monospace;font-size:26px;font-weight:700;letter-spacing:.2em}</style></head><body>
+      <h1>🧠 ${esc(t('bot.qrTitle'))}</h1><p>${esc(t('bot.qrHelp'))}</p>
+      <div class="qr">${k.svg}</div>
+      <ol><li>${esc(t('bot.qrStep1'))}</li><li>${esc(t('bot.qrStep2'))}</li><li>${esc(t('bot.qrStep3'))}</li></ol>
+      <p>${esc(t('bot.qrManual'))}<br><span class="kod">${esc(k.kod)}</span></p>
+      <p style="font-size:13px;color:#555">${esc(t('bot.codeExpires', { date: k.muddat }))}</p>
+      </body></html>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => { try { w.print(); } catch (e) {} }, 300);
   },
 
   botKodNusxa(havola) {

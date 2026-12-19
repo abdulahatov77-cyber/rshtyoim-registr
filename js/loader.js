@@ -59,6 +59,13 @@ const AssetLoader = (() => {
         'https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js'
       ], 'XLSX');
     },
+    // QR kod faqat brauzerda yasaladi (bog'lash kodi hech qanday tashqi xizmatga yuborilmaydi)
+    qrcode() {
+      return scriptFallback([
+        'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
+        'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'
+      ], 'qrcode');
+    },
     charts() {
       return scriptFallback([
         'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js',
