@@ -184,7 +184,8 @@ const AdminPage = {
       ['audit', `🔍 ${t('admin.tabQuality')}`],
       ['duplikat', `👥 ${t('admin.tabDuplicates')}`],
       ['logs', `📋 ${t('admin.tabLogins')}`],
-      ['xabarlar', `💬 ${t('admin.tabMessages')}`]
+      ['xabarlar', `💬 ${t('admin.tabMessages')}`],
+      ['nazorat', `🩺 ${t('admin.tabNazorat')}`]
     ];
     const visibleTabs = AdminPage._isViloyatAdmin
       ? allTabs.filter(([t]) => t === 'duplikat')
@@ -229,7 +230,7 @@ const AdminPage = {
 
   switchTab(tab) {
     AdminPage._activeTab = tab;
-    ['users','muassasalar','aholi','audit','duplikat','logs','xabarlar'].forEach(t => {
+    ['users','muassasalar','aholi','audit','duplikat','logs','xabarlar','nazorat'].forEach(t => {
       const btn = document.getElementById(`tab-btn-${t}`);
       if (!btn) return;
       btn.style.background = t === tab ? '#ffffff' : 'transparent';
@@ -249,7 +250,106 @@ const AdminPage = {
     else if (AdminPage._activeTab === 'duplikat') el.innerHTML = AdminPage._buildDupTab();
     else if (AdminPage._activeTab === 'logs') { el.innerHTML = '<div style="color:var(--text-gray);padding:32px;text-align:center">Yuklanmoqda...</div>'; AdminPage._loadLogs(); }
     else if (AdminPage._activeTab === 'xabarlar') { el.innerHTML = '<div style="color:var(--text-gray);padding:32px;text-align:center">Yuklanmoqda...</div>'; AdminPage._loadFeedback(); }
+    else if (AdminPage._activeTab === 'nazorat') { el.innerHTML = '<div style="color:var(--text-gray);padding:32px;text-align:center">Yuklanmoqda...</div>'; AdminPage._loadNazoratHisobot(); }
     initIcons();
+  },
+
+  // ==================== INSULT NAZORAT HISOBOTI (faqat super admin) ====================
+
+  async _loadNazoratHisobot() {
+    const el = document.getElementById('admin-tab-content');
+    if (!AdminPage._isSuperAdmin) { if (el) el.innerHTML = ''; return; }
+    try {
+      const data = await DB.insultNazoratHisobot();
+      AdminPage._nazoratHisobot = data?.shifokorlar || [];
+    } catch (e) {
+      if (el && AdminPage._activeTab === 'nazorat') {
+        el.innerHTML = `<div style="padding:24px;color:var(--color-danger);text-align:center">${esc(t('admin.nh.loadError', { error: e.message || '' }))}</div>`;
+      }
+      return;
+    }
+    if (!AdminPage._nazoratOchiq) AdminPage._nazoratOchiq = new Set();
+    if (AdminPage._activeTab === 'nazorat' && el) el.innerHTML = AdminPage._buildNazoratTab();
+  },
+
+  _nazoratOchKop(id) {
+    if (!AdminPage._nazoratOchiq) AdminPage._nazoratOchiq = new Set();
+    if (AdminPage._nazoratOchiq.has(id)) AdminPage._nazoratOchiq.delete(id); else AdminPage._nazoratOchiq.add(id);
+    const el = document.getElementById('admin-tab-content');
+    if (el) el.innerHTML = AdminPage._buildNazoratTab();
+  },
+
+  _nazoratSana(v) {
+    if (!v) return '—';
+    const s = String(v).slice(0, 10).split('-');
+    return s.length === 3 ? `${s[2]}.${s[1]}.${s[0]}` : esc(String(v));
+  },
+
+  _buildNazoratTab() {
+    const list = AdminPage._nazoratHisobot || [];
+    const ochiq = AdminPage._nazoratOchiq || new Set();
+    const jamiFaol = list.reduce((a, s) => a + (s.nazoratda || 0), 0);
+    const jamiChiq = list.reduce((a, s) => a + (s.chiqarilgan || 0), 0);
+    const belgi = (ha) => ha
+      ? `<span style="color:#16a34a;font-weight:700">${esc(t('admin.nh.yes'))}</span>`
+      : `<span style="color:var(--text-gray)">${esc(t('admin.nh.no'))}</span>`;
+    const bemorJadval = (s) => `
+      <tr><td colspan="8" style="background:var(--border-light);padding:8px 12px">
+        <table class="data-table" style="font-size:12px;background:#fff">
+          <thead><tr>
+            <th>#</th><th>${esc(t('admin.nh.patient'))}</th><th>KT</th><th>${esc(t('admin.nh.sent'))}</th>
+            <th>${esc(t('admin.nh.patientTg'))}</th><th>${esc(t('admin.nh.nextVisit'))}</th><th>${esc(t('admin.nh.status'))}</th>
+          </tr></thead>
+          <tbody>${s.bemorlar.map((b, i) => `
+            <tr style="cursor:pointer" data-kt="${esc(b.kt_no || '')}" data-id="${esc(b.id)}"
+                onclick="Router.go('bemor-karta', { kt_no: this.dataset.kt, type: 'insult', id: this.dataset.id })">
+              <td>${i + 1}</td>
+              <td style="font-weight:600">${esc(b.fio || '—')}</td>
+              <td>${esc(b.kt_no || '—')}</td>
+              <td>${AdminPage._nazoratSana(b.yuborilgan_vaqt)}</td>
+              <td>${b.bog_langan ? `<span style="color:#16a34a">${esc(t('admin.nh.linked'))}</span>` : `<span style="color:#d97706">${esc(t('admin.nh.notLinked'))}</span>`}</td>
+              <td>${AdminPage._nazoratSana(b.keyingi_tashrif)}</td>
+              <td>${b.nazorat_tugadi
+                ? `<span style="color:var(--text-gray)">${esc(t('admin.nh.removed'))} (${AdminPage._nazoratSana(b.nazorat_tugadi)})</span>`
+                : `<span style="color:#16a34a;font-weight:700">${esc(t('admin.nh.active'))}</span>`}</td>
+            </tr>`).join('')}</tbody>
+        </table>
+      </td></tr>`;
+    return `
+      <div class="card" style="padding:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+          <div>
+            <div style="font-size:15px;font-weight:800">${esc(t('admin.nh.title'))}</div>
+            <div style="font-size:12px;color:var(--text-gray);margin-top:2px">${esc(t('admin.nh.total', { doctors: list.length, active: jamiFaol, removed: jamiChiq }))}</div>
+          </div>
+          <button class="btn btn-ghost" style="font-size:12px" onclick="AdminPage._renderTabContent()">↻ ${esc(t('admin.nh.refresh'))}</button>
+        </div>
+        ${list.length === 0
+          ? `<div style="padding:32px;text-align:center;color:var(--text-gray)">${esc(t('admin.nh.none'))}</div>`
+          : `<div style="overflow-x:auto"><table class="data-table">
+              <thead><tr>
+                <th>#</th><th>${esc(t('admin.nh.doctor'))}</th><th>${esc(t('admin.nh.facility'))}</th>
+                <th style="text-align:center">${esc(t('admin.nh.active'))}</th><th style="text-align:center">${esc(t('admin.nh.removed'))}</th>
+                <th style="text-align:center">${esc(t('admin.nh.permission'))}</th><th style="text-align:center">${esc(t('admin.nh.telegram'))}</th><th></th>
+              </tr></thead>
+              <tbody>${list.map((s, i) => `
+                <tr>
+                  <td>${i + 1}</td>
+                  <td style="font-weight:600">${esc(s.fio || t('admin.nh.unknown'))}</td>
+                  <td style="font-size:12px">${esc(s.muassasa ? I18n.facilityName(s.muassasa) : '—')}${s.viloyat ? `<div style="color:var(--text-gray);font-size:11px">${esc(s.viloyat)}</div>` : ''}</td>
+                  <td style="text-align:center;font-weight:800;color:#16a34a">${s.nazoratda || 0}</td>
+                  <td style="text-align:center;color:var(--text-gray)">${s.chiqarilgan || 0}</td>
+                  <td style="text-align:center">${belgi(s.ruxsat)}</td>
+                  <td style="text-align:center">${belgi(s.telegram)}</td>
+                  <td>${(s.bemorlar || []).length
+                    ? `<button class="btn btn-ghost" style="font-size:12px;white-space:nowrap" data-id="${esc(s.id)}"
+                        onclick="AdminPage._nazoratOchKop(this.dataset.id)">${esc(ochiq.has(s.id) ? t('admin.nh.hide') : t('admin.nh.show') + ' (' + s.bemorlar.length + ')')}</button>`
+                    : ''}</td>
+                </tr>
+                ${ochiq.has(s.id) && (s.bemorlar || []).length ? bemorJadval(s) : ''}`).join('')}
+              </tbody>
+            </table></div>`}
+      </div>`;
   },
 
   // ==================== USERS TAB ====================

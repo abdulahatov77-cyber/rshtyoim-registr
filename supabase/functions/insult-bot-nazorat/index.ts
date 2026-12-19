@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Supabase Edge Function: insult-bot-nazorat
 // Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, bemor savoliga javob, holat/javoblarni o'qish.
+// Admin panel «Insult nazorat» tabi: amal 'hisobot' — faqat super admin, shifokorlar bo'yicha nazoratdagi bemorlar.
 // «Javob kutayotgan savollar» sahifasi: amal 'savollar' — faqat foydalanuvchi RLS orqali ko'ra oladigan bemorlarning savollari.
 // Sozlamalar: amallar 'tg_holat' / 'tg_kod' / 'tg_uz' — shifokorning o'z Telegramini botga ulash (bemor savoli xabarnomasi).
 //  - JWT majburiy. Ko'rish: foydalanuvchi insult_qabul yozuvini RLS orqali ko'ra olsa (shifokor, admin, rahbar, super admin).
@@ -139,6 +140,64 @@ async function savollarRoyxati(userDb: any) {
   return json(200, { savollar, soni: savollar.length });
 }
 
+// Super admin: qaysi shifokor nechta bemorni nazoratga olgan (bot bazasidan) + shifokor ismi va ruxsati (registrdan)
+async function nazoratHisobot(userDb: any) {
+  const { data: sa, error: saErr } = await userDb.rpc('_insult_nazorat_super_admin');
+  if (saErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
+  if (sa !== true) return json(403, { error: 'Bu hisobot faqat super administrator uchun' });
+  const db = serviceDb();
+  const cfg = await botSozlama(db);
+  if (!cfg) return json(503, { error: 'Bot bazasi hali sozlanmagan (administratorga murojaat qiling)' });
+  let resp: Response;
+  try {
+    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat_hisobot`, {
+      method: 'POST',
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit }),
+    });
+  } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    console.error('Bot bazasi xatosi hisobot', resp.status, (await resp.text()).slice(0, 300));
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const bot = await resp.json();
+  const bemorlar: any[] = (bot?.bemorlar || []).filter((b: any) => UUID_RE.test(String(b?.registr_id || '')));
+  const tgSet = new Set<string>((bot?.shifokor_telegram || []).map(String));
+  const { data: ruxsatlar } = await db.from('insult_nazorat_shifokor').select('profil_id');
+  const ruxsatSet = new Set<string>((ruxsatlar || []).map((r: any) => r.profil_id));
+  const ids = [...new Set([...bemorlar.map((b) => b.yuboruvchi_id).filter((x) => UUID_RE.test(String(x || ''))), ...ruxsatSet])];
+  const profil = new Map<string, any>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await db.from('profiles').select('id, full_name, email, role, viloyat, muassasa').in('id', ids.slice(i, i + 100));
+    for (const p of data || []) profil.set(p.id, p);
+  }
+  const guruh = new Map<string, any>();
+  const shifokor = (id: string) => {
+    if (!guruh.has(id)) {
+      const p = profil.get(id) || {};
+      guruh.set(id, {
+        id, fio: p.full_name || p.email || null, role: p.role || null, viloyat: p.viloyat || null, muassasa: p.muassasa || null,
+        ruxsat: ruxsatSet.has(id), telegram: tgSet.has(id), nazoratda: 0, chiqarilgan: 0, bemorlar: [] as any[],
+      });
+    }
+    return guruh.get(id);
+  };
+  for (const id of ruxsatSet) shifokor(id);
+  for (const b of bemorlar) {
+    const s = shifokor(String(b.yuboruvchi_id || 'nomalum'));
+    if (b.nazorat_tugadi) s.chiqarilgan++; else s.nazoratda++;
+    s.bemorlar.push({
+      id: b.registr_id, fio: b.fio, kt_no: b.kt_no, muassasa: b.muassasa, yuborilgan_vaqt: b.yuborilgan_vaqt,
+      bog_langan: !!b.bog_langan, keyingi_tashrif: b.keyingi_tashrif, nazorat_tugadi: b.nazorat_tugadi,
+    });
+  }
+  const shifokorlar = [...guruh.values()].sort((a, b) => b.nazoratda - a.nazoratda || b.chiqarilgan - a.chiqarilgan
+    || String(a.fio || '').localeCompare(String(b.fio || '')));
+  return json(200, { shifokorlar });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Faqat POST' });
@@ -150,7 +209,7 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return json(400, { error: 'Noto\'g\'ri so\'rov' }); }
   const id = String(body?.id || '');
   const amal = String(body?.amal || '');
-  const bemorsiz = amal === 'savollar' || SHIFOKOR_AMAL.has(amal);
+  const bemorsiz = amal === 'savollar' || amal === 'hisobot' || SHIFOKOR_AMAL.has(amal);
   if (amal !== 'holat' && !bemorsiz && !YOZISH.has(amal)) return json(400, { error: 'Noma\'lum amal' });
   if (!bemorsiz && !UUID_RE.test(id)) return json(400, { error: 'Bemor identifikatori noto\'g\'ri' });
 
@@ -160,6 +219,7 @@ Deno.serve(async (req: Request) => {
   if (uErr || !u?.user) return json(401, { error: 'Sessiya muddati tugagan, qayta kiring' });
 
   if (amal === 'savollar') return savollarRoyxati(userDb);
+  if (amal === 'hisobot') return nazoratHisobot(userDb);
   if (SHIFOKOR_AMAL.has(amal)) return shifokorTelegram(amal, u.user.id);
   const { data: korinadi, error: kErr } = await userDb.from('insult_qabul').select('id').eq('id', id).maybeSingle();
   if (kErr) return json(500, { error: 'Ruxsatni tekshirib bo\'lmadi' });
