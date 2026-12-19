@@ -50,3 +50,14 @@ Bemor boshqa muassasaga o'tkazilsa, yangi muassasada yangi yozuv (boshqa id) och
   «👨‍⚕️ Shifokoringizdan xabar: ❓ Savolingiz: … + javob» ko'rinishida boradi; savol «Javob berildi» bo'ladi.
   Javob yozish huquqi dori tayinlash bilan bir xil (Shifokor — o'z muassasasi, super admin).
 - Yangi menyu tugmasi bemorga `/start` bosilgandan keyin ko'rinadi.
+
+## Shifokor Telegrami (bemor savoli xabarnomasi)
+- Saytda: «Sozlamalar» → «🔔 Bemor savollari Telegramga» → «Telegramni ulash». `insult-bot-nazorat` amal `tg_kod`
+  10 belgili bir martalik kod beradi (15 daqiqa amal qiladi; bot bazasida faqat sha256 saqlanadi) va QR chiqadi.
+  Shifokor QR ni skanerlab Telegram'da «START» bosadi → bot `bot_shifokor_bogla()` orqali chat'ni profilga bog'laydi.
+  Holat — `tg_holat`, uzish — `tg_uz`. Profil faqat JWT dan olinadi (boshqa shifokor nomidan ulab bo'lmaydi).
+- Bemor savol yozganda xabar FAQAT shu bemorni botga yuborgan shifokorga (`insult_bemorlar.yuboruvchi_id`) boradi:
+  bot har 30 soniyada `bot_shifokor_navbat()` ni o'qiydi, yuboradi va `bot_shifokor_natija()` bilan belgilaydi
+  (xato bo'lsa 5 daqiqadan keyin qayta, ko'pi bilan 3 marta; 24 soatdan eski savol yuborilmaydi).
+- Shifokor shu xabarga Telegram'da «Javob» (Reply) qiladi → `bot_shifokor_javob()`: javob bemorga boradi va savol
+  saytda ham «Javob berildi» bo'ladi. Boshqa shifokorning yoki begona chat'ning javobi qabul qilinmaydi; javob 750 belgigacha.
