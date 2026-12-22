@@ -2655,13 +2655,76 @@ const BemorKartaPage = {
 
   _nzNom: (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' '),
 
-  // Shu dori hozir ham faol bo'lsa: "100 mg, 08:00"
-  _nzTakror(nom) {
+  // ===== Dori xavfsizligi ogohlantirishlari: botdagi dori_xavf.py bilan BIR XIL bo'lishi shart =====
+  // Taqiqlamaydi va tavsiya bermaydi: sababni ko'rsatadi, qaror shifokorda.
+  _nzXavf: {
+    antiagregant: ['Aspirin', 'Klopidogrel', 'Tikagrelor', 'Prasugrel', 'Dipiridamol', 'Silostazol'],
+    antikoagulyant: ['Rivaroksaban', 'Apiksaban', 'Dabigatran', 'Edoksaban', 'Varfarin', 'Enoksaparin', 'Geparin'],
+    boshqa: ['Atorvastatin', 'Rozuvastatin', 'Amlodipin', 'Lizinopril', 'Losartan', 'Bisoprolol', 'Indapamid', 'Metformin'],
+    savdo: { kardiomagnil: 'Aspirin', trombo: 'Aspirin', trombopol: 'Aspirin', ask: 'Aspirin', plaviks: 'Klopidogrel', ksarelto: 'Rivaroksaban',
+      elikvis: 'Apiksaban', pradaksa: 'Dabigatran', brilinta: 'Tikagrelor', kleksan: 'Enoksaparin', heparin: 'Geparin' },
+    chegaralar: {}, // kunlik doza chegarasi, mg; jadval tasdiqlanmaguncha bo'sh — tekshiruv ishlamaydi
+  },
+
+  _nzSoz(s) {
+    const k = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюяўқғҳ';
+    const l = 'a b v g d e e j z i y k l m n o p r s t u f h s ch sh sh - i - e yu ya o k g h'.split(' ');
+    return [...s.toLowerCase()].map(h => (k.includes(h) ? l[k.indexOf(h)] : h)).join('').replace(/-/g, '').replace(/c(?=[eiy])/g, 's')
+      .replace(/ph/g, 'f').replace(/ts/g, 's').replace(/x/g, 'ks').replace(/c/g, 'k').replace(/q/g, 'k').replace(/w/g, 'v').replace(/y/g, 'i')
+      .replace(/(.)\1+/g, '$1');
+  },
+
+  // Bir xil yoki bitta harf farqi («Asperin»)
+  _nzYaqin(a, b) {
+    if (a === b) return true;
+    if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1);
+  },
+
+  _nzTani(nom) {
+    const X = BemorKartaPage._nzXavf;
+    const nomlar = [...X.antiagregant, ...X.antikoagulyant, ...X.boshqa].map(n => [n, n]).concat(Object.entries(X.savdo));
+    const r = new Set();
+    String(nom || '').split(/[^\p{L}\p{N}_]+/u).forEach(x => {
+      const w = BemorKartaPage._nzSoz(x);
+      if (!w) return;
+      if (w.startsWith('asetilsalisil')) r.add('Aspirin');
+      nomlar.forEach(([k, d]) => { if (BemorKartaPage._nzYaqin(w, BemorKartaPage._nzSoz(k))) r.add(d); });
+    });
+    return [...r].sort();
+  },
+
+  _nzMg(doza) {
+    const m = String(doza || '').toLowerCase().match(/^\s*(\d+(?:[.,]\d+)?)\s*(mg|мг|g|г|gr|mkg|мкг)\.?\s*$/);
+    if (!m) return null;
+    return Number(m[1].replace(',', '.')) * ({ mg: 1, 'мг': 1, mkg: 0.001, 'мкг': 0.001 }[m[2]] || 1000);
+  },
+
+  _nzFaol() {
     const bugun = Date.parse(new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10));
-    return (BemorKartaPage._nzTayinlovlar || [])
-      .filter(d => d.faol && BemorKartaPage._nzNom(d.dori_nomi) === BemorKartaPage._nzNom(nom)
-        && Date.parse(String(d.boshlanish).slice(0, 10)) + d.kunlar * 86400000 > bugun)
-      .map(d => `${d.doza}, ${(d.vaqtlar || []).join(', ')}`).join('; ');
+    return (BemorKartaPage._nzTayinlovlar || []).filter(d => d.faol && Date.parse(String(d.boshlanish).slice(0, 10)) + d.kunlar * 86400000 > bugun);
+  },
+
+  // [{ tur, matn }] — faol: bemorning amaldagi dorilari
+  _nzOgohlar(nom, doza, vaqtlar, faol, insultTuri) {
+    const X = BemorKartaPage._nzXavf, tani = BemorKartaPage._nzTani, q = [];
+    const bor = (a, b) => a.some(x => b.includes(x));
+    const yangi = tani(nom), agr = bor(yangi, X.antiagregant), koa = bor(yangi, X.antikoagulyant);
+    if ((agr || koa) && /gemorragik/i.test(insultTuri || '')) q.push({ tur: 'gem', matn: t('nz.warnHem') });
+    const birXil = faol.filter(f => bor(yangi, tani(f.dori_nomi)) || BemorKartaPage._nzNom(f.dori_nomi) === BemorKartaPage._nzNom(nom));
+    if (birXil.length) q.push({ tur: 'takror', matn: t('nz.dupWarn', { d: birXil.map(f => `${f.dori_nomi} ${f.doza}, ${(f.vaqtlar || []).join(', ')}`).join('; ') }) });
+    const birga = faol.filter(f => (agr && bor(tani(f.dori_nomi), X.antikoagulyant)) || (koa && bor(tani(f.dori_nomi), X.antiagregant))).map(f => f.dori_nomi);
+    if (birga.length || (agr && koa)) q.push({ tur: 'birga', matn: t('nz.warnCombo', { d: [...new Set([...birga, nom])].join(', ') }) });
+    const chegara = yangi.length === 1 && vaqtlar.length ? X.chegaralar[yangi[0]] : null;
+    const mg = BemorKartaPage._nzMg(doza);
+    if (chegara && mg) {
+      const kunlik = birXil.reduce((a, f) => a + (BemorKartaPage._nzMg(f.doza) || 0) * (f.vaqtlar || []).length, mg * vaqtlar.length);
+      const son = (x) => String(Number(x.toFixed(3))).replace('.', ',');
+      if (kunlik > chegara + 1e-9) q.push({ tur: 'doza', matn: t('nz.warnDose', { d: son(kunlik), m: son(chegara) }) });
+    }
+    return q;
   },
 
   // Boshqa dori tanlansa avvalgi dorining dozasi qolib ketmasin
@@ -2695,8 +2758,8 @@ const BemorKartaPage = {
     const qator = (yorliq, maydon, hozir, variantlar) => variantlar.length ? `
       <div class="flex items-center flex-wrap gap-2 mt-2"><span class="text-xs text-gray-500" style="min-width:90px">${yorliq}</span>
         ${variantlar.map(([yozuv, q]) => `<button type="button" class="btn ${q === hozir ? 'btn-primary' : 'btn-secondary'}" style="padding:4px 12px;font-size:13px" aria-pressed="${q === hozir}" onclick="BemorKartaPage.nzTez('${maydon}','${q}')">${esc(yozuv)}</button>`).join('')}</div>` : '';
-    const takror = BemorKartaPage._nzTakror(nom);
-    el.innerHTML = (takror ? `<div class="text-sm p-2 rounded mt-2" style="background:#fefce8;border:1px solid #fde68a;color:#854d0e">⚠️ ${esc(t('nz.dupWarn', { d: takror }))}</div>` : '')
+    const ogoh = BemorKartaPage._nzOgohlar(nom, v('nz-doza'), vaqt ? vaqt.split(',') : [], BemorKartaPage._nzFaol(), BemorKartaPage._patient?.insult_turi);
+    el.innerHTML = ogoh.map(o => `<div class="text-sm p-2 rounded mt-2" role="alert" style="${o.tur === 'takror' ? 'background:#fefce8;border:1px solid #fde68a;color:#854d0e' : 'background:#fef2f2;border:1px solid #fecaca;color:#991b1b'}">⚠️ ${esc(o.matn)}</div>`).join('')
       + qator(t('nz.dose'), 'doza', v('nz-doza'), (dori ? dori[1] : []).map(x => [x, x]))
       + qator(t('nz.time1'), 'vaqt', vaqt, [[t('nz.morning') + ' 08:00', '08:00'], [t('nz.evening') + ' 20:00', '20:00'], ['08:00, 20:00', '08:00,20:00'], ['08:00, 14:00, 20:00', '08:00,14:00,20:00']])
       + qator(t('nz.days'), 'kun', v('nz-kun'), ['7', '14', '30', '90'].map(x => [x, x]))
@@ -2762,8 +2825,8 @@ const BemorKartaPage = {
     if (/^[\d\s.,/]+$/.test(v('nz-doza'))) { showToast(t('nz.errUnit'), 'error', 6000); return; } // «100» — birligi noma'lum
     if (!vaqtlar.length) { showToast(t('nz.errTime'), 'error', 6000); return; }
     if (!Number.isInteger(kunlar) || kunlar < 1 || kunlar > 365) { showToast(t('nz.errDays'), 'error', 6000); return; }
-    const takror = BemorKartaPage._nzTakror(v('nz-dori'));
-    if (takror && !confirm(t('nz.dupWarn', { d: takror }) + ' ' + t('nz.dupConfirm'))) return;
+    const ogoh = BemorKartaPage._nzOgohlar(v('nz-dori'), v('nz-doza'), vaqtlar, BemorKartaPage._nzFaol(), BemorKartaPage._patient?.insult_turi);
+    if (ogoh.length && !confirm(ogoh.map(o => '⚠️ ' + o.matn).join('\n\n') + '\n\n' + t('nz.warnConfirm'))) return;
     const ok = await BemorKartaPage._nzAmal('dori_qosh', {
       dori_nomi: v('nz-dori'), doza: v('nz-doza'), vaqtlar, kunlar,
       boshlanish: v('nz-sana') || null, izoh: v('nz-izoh') || null,
