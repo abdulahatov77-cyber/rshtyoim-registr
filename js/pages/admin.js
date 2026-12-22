@@ -116,7 +116,7 @@ const AdminPage = {
     // Galochka bilan boshqariladigan rol ruxsatlari (rol_ruxsatlari.sql).
     // Jadval hali yaratilmagan bo'lsa bo'sh qoladi va statik ko'rinish ishlaydi.
     AdminPage._ruxsatlar = await DB.rolRuxsatlari().catch(() => []);
-    // «Nazorat yubora oladi» galochkasi — ruxsat berilgan shifokorlar (faqat super admin ko'radi)
+    // «Nazorat yubora oladi» galochkasi — ruxsat berilgan shifokor va viloyat adminlari (faqat super admin ko'radi)
     AdminPage._nazoratSet = isSuperAdmin
       ? new Set(await DB.insultNazoratShifokorlar().catch(() => []))
       : null;
@@ -339,7 +339,7 @@ const AdminPage = {
                   <td style="font-size:12px">${esc(s.muassasa ? I18n.facilityName(s.muassasa) : '—')}${s.viloyat ? `<div style="color:var(--text-gray);font-size:11px">${esc(s.viloyat)}</div>` : ''}</td>
                   <td style="text-align:center;font-weight:800;color:#16a34a">${s.nazoratda || 0}</td>
                   <td style="text-align:center;color:var(--text-gray)">${s.chiqarilgan || 0}</td>
-                  <td style="text-align:center">${belgi(s.ruxsat)}</td>
+                  <td style="text-align:center">${belgi(s.ruxsat || (AdminPage._profiles || []).some(p => p.id === s.id && p.role === 'super_admin'))}</td>
                   <td style="text-align:center">${belgi(s.telegram)}</td>
                   <td>${(s.bemorlar || []).length
                     ? `<button class="btn btn-ghost" style="font-size:12px;white-space:nowrap" data-id="${esc(s.id)}"
@@ -650,7 +650,7 @@ const AdminPage = {
         </div>
       </td>
       <td style="font-size:12px;color:var(--slate-600)">${p.created_at?new Date(p.created_at).toLocaleDateString('uz-UZ',{timeZone:'Asia/Tashkent',day:'2-digit',month:'2-digit',year:'numeric'}):'—'}</td>
-      ${AdminPage._nazoratSet ? `<td style="font-size:12px;white-space:nowrap">${p.role === 'user'
+      ${AdminPage._nazoratSet ? `<td style="font-size:12px;white-space:nowrap">${p.role === 'user' || p.role === 'admin'
         ? `<label style="display:flex;align-items:center;gap:6px;cursor:pointer">
              <input type="checkbox" ${AdminPage._nazoratSet.has(p.id) ? 'checked' : ''}
                onchange="AdminPage.nazoratRuxsat('${p.id}',this.checked,this)">

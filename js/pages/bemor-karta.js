@@ -266,7 +266,7 @@ const BemorKartaPage = {
               <button class="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg text-sm font-medium transition-colors flex items-center gap-2" onclick="BemorKartaPage.editPatient()">
                 ${icon('edit-3', 16)} Tahrirlash
               </button>` : ''}
-            ${type === 'insult' && p.id && !isRahbar && ['user','admin','super_admin'].includes(BemorKartaPage._profile?.role) ? `<span id="bot-yuborish-wrap">${BemorKartaPage.botTugmaHtml(null)}</span>` : ''}
+            ${type === 'insult' && p.id && !isRahbar && ['user','admin','super_admin'].includes(BemorKartaPage._profile?.role) ? `<span id="bot-yuborish-wrap"></span>` : ''}
             ${p.status==='active' && canEdit ?`
               <button class="px-5 py-2 bg-white text-gray-900 hover:bg-gray-50 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2" onclick="BemorKartaPage.chiqarishModal()">
                 ${icon('log-out', 16)} ${t('card.dischargeAction')}
@@ -2284,6 +2284,7 @@ const BemorKartaPage = {
       }
       showToast(t('patientCard.updated'), 'success');
       BemorKartaPage.renderContent(BemorKartaPage._patient, type);
+      if (type === 'insult') BemorKartaPage.botHolatYukla();
     } catch(err) {
       showToast(err.message, 'error');
       setLoading(btn, false);
@@ -2318,8 +2319,10 @@ const BemorKartaPage = {
   async botHolatYukla() {
     const p = BemorKartaPage._patient;
     if (!p?.id) return;
-    // «Nazorat yubora oladi» galochkasi yo'q shifokorga tugma ko'rsatilmaydi (server ham ruxsat bermaydi)
-    const ruxsat = await DB.insultNazoratRuxsatim().catch(() => true);
+    // «Nazorat yubora oladi» galochkasi yo'q shifokor va viloyat adminiga tugma ko'rsatilmaydi (server ham ruxsat
+    // bermaydi). Ruxsat aniqlanmaguncha yoki tekshirib bo'lmasa ham tugma chiqmaydi.
+    const ruxsat = await DB.insultNazoratRuxsatim().catch(() => false);
+    if (BemorKartaPage._patient?.id !== p.id) return;
     if (!ruxsat) {
       document.getElementById('bot-yuborish-wrap')?.remove();
       return;
@@ -2337,7 +2340,8 @@ const BemorKartaPage = {
       BemorKartaPage._botHolat = h;
       BemorKartaPage.botTugmaYangila(BemorKartaPage._botHolat);
     } catch (e) {
-      // holat o'qib bo'lmasa tugma oddiy ko'rinishda qoladi; yuborishda server qayta tekshiradi
+      // holat o'qib bo'lmasa tugma oddiy ko'rinishda chiqadi; yuborishda server qayta tekshiradi
+      if (BemorKartaPage._patient?.id === p.id) BemorKartaPage.botTugmaYangila(null);
     }
   },
 
