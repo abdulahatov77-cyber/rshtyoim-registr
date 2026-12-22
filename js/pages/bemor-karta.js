@@ -2666,7 +2666,8 @@ const BemorKartaPage = {
       elikvis: 'Apiksaban', pradaksa: 'Dabigatran', brilinta: 'Tikagrelor', kleksan: 'Enoksaparin', heparin: 'Geparin' },
     // kunlik doza chegarasi, mg (super admin tasdiqlagan, 2026-12-22); varfarin INR bo'yicha
     chegaralar: { Aspirin: 150, Klopidogrel: 75, Rivaroksaban: 20, Apiksaban: 10, Dabigatran: 300, Atorvastatin: 80, Rozuvastatin: 40,
-      Amlodipin: 10, Lizinopril: 40, Losartan: 100, Bisoprolol: 10, Indapamid: 2.5, Metformin: 2000 },
+      Amlodipin: 10, Lizinopril: 40, Losartan: 100, Bisoprolol: 10, Indapamid: 2.5, Metformin: 2000,
+      Ezetimib: 10, Perindopril: 8, Edoksaban: 60, Empagliflozin: 25 },
   },
 
   _nzSoz(s) {
