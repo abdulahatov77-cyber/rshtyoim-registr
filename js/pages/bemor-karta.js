@@ -2533,7 +2533,7 @@ const BemorKartaPage = {
     BemorKartaPage._nzSavollar = savollar;
     BemorKartaPage._nzTayinlovlar = tayinlovlar;
     if (BemorKartaPage._nzSavolId && !savollar.some(q => q.id === BemorKartaPage._nzSavolId && !q.javob_vaqt)) BemorKartaPage._nzSavolId = null;
-    const bugun = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent
+    const ertaga = new Date(Date.now() + 29 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent; bugun tayinlangan dori ertadan boshlanadi
 
     const tayRows = tayinlovlar.map(d => `
       <tr class="border-b border-gray-100 ${d.faol ? '' : 'text-gray-400'}">
@@ -2611,7 +2611,7 @@ const BemorKartaPage = {
           <div><label class="form-label">${t('nz.time2')}</label><input id="nz-vaqt2" type="time" class="${inp}"></div>
           <div><label class="form-label">${t('nz.time3')}</label><input id="nz-vaqt3" type="time" class="${inp}"></div>
           <div><label class="form-label">${t('nz.days')}</label><input id="nz-kun" type="number" min="1" max="365" class="${inp}" value="30"></div>
-          <div><label class="form-label">${t('nz.start')}</label><input id="nz-sana" type="date" class="${inp}" value="${bugun}"></div>
+          <div><label class="form-label">${t('nz.start')}</label><input id="nz-sana" type="date" class="${inp}" value="${ertaga}" min="${ertaga}"></div>
           <div style="grid-column:1/-1"><label class="form-label">${t('nz.note')}</label><input id="nz-izoh" class="${inp}" maxlength="300"></div>
         </div>
         <button id="nz-dori-btn" class="btn btn-primary" onclick="BemorKartaPage.nzDoriSaqla()">${t('nz.saveDrug')}</button>
