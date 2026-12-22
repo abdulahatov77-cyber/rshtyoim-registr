@@ -2645,11 +2645,11 @@ const BemorKartaPage = {
   _nzGuruhlar() {
     return [
       { nom: t('nz.gr.thinner'), dorilar: [['Aspirin', ['75 mg', '100 mg']], ['Klopidogrel', ['75 mg']], ['Rivaroksaban', ['15 mg', '20 mg']],
-        ['Apiksaban', ['2,5 mg', '5 mg']], ['Dabigatran', ['110 mg', '150 mg']], ['Varfarin', []]] },
-      { nom: t('nz.gr.chol'), dorilar: [['Atorvastatin', ['10 mg', '20 mg', '40 mg', '80 mg']], ['Rozuvastatin', ['5 mg', '10 mg', '20 mg', '40 mg']]] },
-      { nom: t('card.bloodPressure'), dorilar: [['Amlodipin', ['5 mg', '10 mg']], ['Lizinopril', ['5 mg', '10 mg', '20 mg']], ['Losartan', ['50 mg', '100 mg']],
+        ['Apiksaban', ['2,5 mg', '5 mg']], ['Dabigatran', ['110 mg', '150 mg']], ['Edoksaban', ['30 mg', '60 mg']], ['Varfarin', []]] },
+      { nom: t('nz.gr.chol'), dorilar: [['Atorvastatin', ['10 mg', '20 mg', '40 mg', '80 mg']], ['Rozuvastatin', ['5 mg', '10 mg', '20 mg', '40 mg']], ['Ezetimib', ['10 mg']]] },
+      { nom: t('card.bloodPressure'), dorilar: [['Amlodipin', ['5 mg', '10 mg']], ['Lizinopril', ['5 mg', '10 mg', '20 mg']], ['Perindopril', ['4 mg', '8 mg']], ['Losartan', ['50 mg', '100 mg']],
         ['Bisoprolol', ['2,5 mg', '5 mg', '10 mg']], ['Indapamid', ['1,5 mg', '2,5 mg']]] },
-      { nom: t('risk.diabetes'), dorilar: [['Metformin', ['500 mg', '850 mg', '1000 mg']]] },
+      { nom: t('risk.diabetes'), dorilar: [['Metformin', ['500 mg', '850 mg', '1000 mg']], ['Empagliflozin', ['10 mg']]] },
     ];
   },
 
@@ -2660,7 +2660,8 @@ const BemorKartaPage = {
   _nzXavf: {
     antiagregant: ['Aspirin', 'Klopidogrel', 'Tikagrelor', 'Prasugrel', 'Dipiridamol', 'Silostazol'],
     antikoagulyant: ['Rivaroksaban', 'Apiksaban', 'Dabigatran', 'Edoksaban', 'Varfarin', 'Enoksaparin', 'Geparin'],
-    boshqa: ['Atorvastatin', 'Rozuvastatin', 'Amlodipin', 'Lizinopril', 'Losartan', 'Bisoprolol', 'Indapamid', 'Metformin'],
+    boshqa: ['Atorvastatin', 'Rozuvastatin', 'Amlodipin', 'Lizinopril', 'Losartan', 'Bisoprolol', 'Indapamid', 'Metformin',
+      'Ezetimib', 'Perindopril', 'Empagliflozin'],
     savdo: { kardiomagnil: 'Aspirin', trombo: 'Aspirin', trombopol: 'Aspirin', ask: 'Aspirin', plaviks: 'Klopidogrel', ksarelto: 'Rivaroksaban',
       elikvis: 'Apiksaban', pradaksa: 'Dabigatran', brilinta: 'Tikagrelor', kleksan: 'Enoksaparin', heparin: 'Geparin' },
     // kunlik doza chegarasi, mg (super admin tasdiqlagan, 2026-12-22); varfarin INR bo'yicha
