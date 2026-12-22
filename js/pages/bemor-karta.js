@@ -2527,6 +2527,7 @@ const BemorKartaPage = {
     const ochiqSoni = chiqarilgan ? 0 : savollar.filter(q => !q.javob_vaqt).length;
     BemorKartaPage._nzBadgeQoy(ochiqSoni);
     BemorKartaPage._nzSavollar = savollar;
+    BemorKartaPage._nzTayinlovlar = tayinlovlar;
     if (BemorKartaPage._nzSavolId && !savollar.some(q => q.id === BemorKartaPage._nzSavolId && !q.javob_vaqt)) BemorKartaPage._nzSavolId = null;
     const bugun = new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Toshkent
 
@@ -2591,8 +2592,16 @@ const BemorKartaPage = {
       <div class="card p-5 mb-4">
         <h3 class="card-title mb-3">💊 ${t('nz.drugs')}</h3>
         ${yoza ? `
+        <div class="mb-3">
+          <label class="form-label" for="nz-tanla">${t('nz.pickDrug')}</label>
+          <select id="nz-tanla" class="${inp}" onchange="BemorKartaPage.nzDoriTanla(this.value)">
+            <option value="">${t('nz.pickDrugPh')}</option>
+            ${BemorKartaPage._nzGuruhlar().map(g => `<optgroup label="${esc(g.nom)}">${g.dorilar.map(d => `<option value="${esc(d[0])}">${esc(d[0])}</option>`).join('')}</optgroup>`).join('')}
+          </select>
+          <div id="nz-tez"></div>
+        </div>
         <div class="mb-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
-          <div><label class="form-label">${t('nz.drugName')}</label><input id="nz-dori" class="${inp}" maxlength="120"></div>
+          <div><label class="form-label">${t('nz.drugName')}</label><input id="nz-dori" class="${inp}" maxlength="120" oninput="BemorKartaPage._nzTezChiz()"></div>
           <div><label class="form-label">${t('nz.dose')}</label><input id="nz-doza" class="${inp}" maxlength="60" placeholder="100 mg"></div>
           <div><label class="form-label">${t('nz.time1')}</label><input id="nz-vaqt1" type="time" class="${inp}"></div>
           <div><label class="form-label">${t('nz.time2')}</label><input id="nz-vaqt2" type="time" class="${inp}"></div>
@@ -2624,6 +2633,70 @@ const BemorKartaPage = {
           <tbody>${xabRows}</tbody></table></div>` : `<p class="text-sm text-gray-500">${t('nz.noMessages')}</p>`}
       </div>`;
     BemorKartaPage._nzJavobInfo();
+    BemorKartaPage._nzTezChiz();
+  },
+
+  // Tasdiqlangan dorilar ro'yxati. Botdagi dorilar.py bilan BIR XIL bo'lishi shart (insult-nazorat-bot).
+  // Tavsiya emas: hech narsa oldindan tanlanmaydi, ro'yxatda yo'q dori yoki doza qo'lda yoziladi.
+  _nzGuruhlar() {
+    return [
+      { nom: t('nz.gr.thinner'), dorilar: [['Aspirin', ['75 mg', '100 mg']], ['Klopidogrel', ['75 mg']], ['Rivaroksaban', ['15 mg', '20 mg']],
+        ['Apiksaban', ['2,5 mg', '5 mg']], ['Dabigatran', ['110 mg', '150 mg']], ['Varfarin', []]] },
+      { nom: t('nz.gr.chol'), dorilar: [['Atorvastatin', ['10 mg', '20 mg', '40 mg', '80 mg']], ['Rozuvastatin', ['5 mg', '10 mg', '20 mg', '40 mg']]] },
+      { nom: t('card.bloodPressure'), dorilar: [['Amlodipin', ['5 mg', '10 mg']], ['Lizinopril', ['5 mg', '10 mg', '20 mg']], ['Losartan', ['50 mg', '100 mg']],
+        ['Bisoprolol', ['2,5 mg', '5 mg', '10 mg']], ['Indapamid', ['1,5 mg', '2,5 mg']]] },
+      { nom: t('risk.diabetes'), dorilar: [['Metformin', ['500 mg', '850 mg', '1000 mg']]] },
+    ];
+  },
+
+  _nzNom: (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' '),
+
+  // Shu dori hozir ham faol bo'lsa: "100 mg, 08:00"
+  _nzTakror(nom) {
+    const bugun = Date.parse(new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10));
+    return (BemorKartaPage._nzTayinlovlar || [])
+      .filter(d => d.faol && BemorKartaPage._nzNom(d.dori_nomi) === BemorKartaPage._nzNom(nom)
+        && Date.parse(String(d.boshlanish).slice(0, 10)) + d.kunlar * 86400000 > bugun)
+      .map(d => `${d.doza}, ${(d.vaqtlar || []).join(', ')}`).join('; ');
+  },
+
+  // Boshqa dori tanlansa avvalgi dorining dozasi qolib ketmasin
+  nzDoriTanla(nom) {
+    if (!nom) return;
+    const dori = document.getElementById('nz-dori');
+    const doza = document.getElementById('nz-doza');
+    if (dori.value !== nom) doza.value = '';
+    dori.value = nom;
+    BemorKartaPage._nzTezChiz();
+  },
+
+  nzTez(maydon, qiymat) {
+    const qoy = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    if (maydon === 'vaqt') qiymat.split(',').concat('', '', '').slice(0, 3).forEach((v, i) => qoy('nz-vaqt' + (i + 1), v));
+    else qoy('nz-' + maydon, qiymat);
+    BemorKartaPage._nzTezChiz();
+  },
+
+  // Tanlangan dori bo'yicha doza, vaqt, kun va izoh tugmalari; tanlangani belgilanadi
+  _nzTezChiz() {
+    const el = document.getElementById('nz-tez');
+    if (!el) return;
+    const v = (id) => (document.getElementById(id)?.value || '').trim();
+    const nom = v('nz-dori');
+    const sel = document.getElementById('nz-tanla');
+    const dori = BemorKartaPage._nzGuruhlar().flatMap(g => g.dorilar).find(d => BemorKartaPage._nzNom(d[0]) === BemorKartaPage._nzNom(nom));
+    if (sel) sel.value = dori ? dori[0] : '';
+    if (!nom) { el.innerHTML = ''; return; }
+    const vaqt = ['nz-vaqt1', 'nz-vaqt2', 'nz-vaqt3'].map(id => v(id).slice(0, 5)).filter(Boolean).join(',');
+    const qator = (yorliq, maydon, hozir, variantlar) => variantlar.length ? `
+      <div class="flex items-center flex-wrap gap-2 mt-2"><span class="text-xs text-gray-500" style="min-width:90px">${yorliq}</span>
+        ${variantlar.map(([yozuv, q]) => `<button type="button" class="btn ${q === hozir ? 'btn-primary' : 'btn-secondary'}" style="padding:4px 12px;font-size:13px" aria-pressed="${q === hozir}" onclick="BemorKartaPage.nzTez('${maydon}','${q}')">${esc(yozuv)}</button>`).join('')}</div>` : '';
+    const takror = BemorKartaPage._nzTakror(nom);
+    el.innerHTML = (takror ? `<div class="text-sm p-2 rounded mt-2" style="background:#fefce8;border:1px solid #fde68a;color:#854d0e">⚠️ ${esc(t('nz.dupWarn', { d: takror }))}</div>` : '')
+      + qator(t('nz.dose'), 'doza', v('nz-doza'), (dori ? dori[1] : []).map(x => [x, x]))
+      + qator(t('nz.time1'), 'vaqt', vaqt, [[t('nz.morning') + ' 08:00', '08:00'], [t('nz.evening') + ' 20:00', '20:00'], ['08:00, 20:00', '08:00,20:00'], ['08:00, 14:00, 20:00', '08:00,14:00,20:00']])
+      + qator(t('nz.days'), 'kun', v('nz-kun'), ['7', '14', '30', '90'].map(x => [x, x]))
+      + qator(t('ui.note'), 'izoh', v('nz-izoh'), [[t('nz.beforeMeal'), 'ovqatdan oldin'], [t('nz.afterMeal'), 'ovqatdan keyin'], [t('nz.noNote'), '']]);
   },
 
   // «Javob yozish»: xabar maydoni shu savolga javob rejimiga o'tadi
@@ -2682,8 +2755,11 @@ const BemorKartaPage = {
     const vaqtlar = [...new Set(['nz-vaqt1', 'nz-vaqt2', 'nz-vaqt3'].map(id => v(id).slice(0, 5)).filter(x => /^\d\d:\d\d$/.test(x)))];
     const kunlar = Number(v('nz-kun'));
     if (!v('nz-dori') || !v('nz-doza')) { showToast(t('nz.errNameDose'), 'error', 6000); return; }
+    if (/^[\d\s.,/]+$/.test(v('nz-doza'))) { showToast(t('nz.errUnit'), 'error', 6000); return; } // «100» — birligi noma'lum
     if (!vaqtlar.length) { showToast(t('nz.errTime'), 'error', 6000); return; }
     if (!Number.isInteger(kunlar) || kunlar < 1 || kunlar > 365) { showToast(t('nz.errDays'), 'error', 6000); return; }
+    const takror = BemorKartaPage._nzTakror(v('nz-dori'));
+    if (takror && !confirm(t('nz.dupWarn', { d: takror }) + ' ' + t('nz.dupConfirm'))) return;
     const ok = await BemorKartaPage._nzAmal('dori_qosh', {
       dori_nomi: v('nz-dori'), doza: v('nz-doza'), vaqtlar, kunlar,
       boshlanish: v('nz-sana') || null, izoh: v('nz-izoh') || null,
