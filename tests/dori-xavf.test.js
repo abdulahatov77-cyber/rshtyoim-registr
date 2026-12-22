@@ -16,14 +16,11 @@ test('dori nomi xato yoki boshqa yozuvda ham taniladi', () => {
 });
 
 test('ogohlantirish qoidalari bot bilan bir xil', () => {
-  const asl = c.P._nzXavf.chegaralar;
-  c.P._nzXavf.chegaralar = { Amlodipin: 10 };
-  try {
-    for (const k of N.ogoh) {
-      assert.equal(c.P._nzOgohlar(...k.slice(0, 5)).map(o => o.tur).join(','), k[5], JSON.stringify(k));
-    }
-    assert.match(c.P._nzOgohlar('Amlodipin', '10 mg', ['08:00', '20:00'], [], '')[0].matn, /"d":"20","m":"10"/);
-  } finally { c.P._nzXavf.chegaralar = asl; }
+  assert.deepEqual(JSON.parse(JSON.stringify(c.P._nzXavf.chegaralar)), N.chegaralar);
+  for (const k of N.ogoh) {
+    assert.equal(c.P._nzOgohlar(...k.slice(0, 5)).map(o => o.tur).join(','), k[5], JSON.stringify(k));
+  }
+  assert.match(c.P._nzOgohlar('Amlodipin', '10 mg', ['08:00', '20:00'], [], '')[0].matn, /"d":"20","m":"10"/);
 });
 
 test('ogohlantirishda shifokor rad etsa saqlanmaydi, tasdiqlasa saqlanadi; ogohlantirishsiz dori so\'ralmaydi', async () => {
@@ -41,6 +38,7 @@ test('ogohlantirishda shifokor rad etsa saqlanmaydi, tasdiqlasa saqlanadi; ogohl
   await c.P.nzDoriSaqla();
   assert.deepEqual(saqlangan, ['Asperin']);
   maydon['nz-dori'].value = 'Amlodipin';
+  maydon['nz-doza'].value = '10 mg';
   await c.P.nzDoriSaqla();
   assert.equal(savollar.length, 2);
   assert.equal(saqlangan.length, 2);

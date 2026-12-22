@@ -2663,7 +2663,9 @@ const BemorKartaPage = {
     boshqa: ['Atorvastatin', 'Rozuvastatin', 'Amlodipin', 'Lizinopril', 'Losartan', 'Bisoprolol', 'Indapamid', 'Metformin'],
     savdo: { kardiomagnil: 'Aspirin', trombo: 'Aspirin', trombopol: 'Aspirin', ask: 'Aspirin', plaviks: 'Klopidogrel', ksarelto: 'Rivaroksaban',
       elikvis: 'Apiksaban', pradaksa: 'Dabigatran', brilinta: 'Tikagrelor', kleksan: 'Enoksaparin', heparin: 'Geparin' },
-    chegaralar: {}, // kunlik doza chegarasi, mg; jadval tasdiqlanmaguncha bo'sh — tekshiruv ishlamaydi
+    // kunlik doza chegarasi, mg (super admin tasdiqlagan, 2026-12-22); varfarin INR bo'yicha
+    chegaralar: { Aspirin: 150, Klopidogrel: 75, Rivaroksaban: 20, Apiksaban: 10, Dabigatran: 300, Atorvastatin: 80, Rozuvastatin: 40,
+      Amlodipin: 10, Lizinopril: 40, Losartan: 100, Bisoprolol: 10, Indapamid: 2.5, Metformin: 2000 },
   },
 
   _nzSoz(s) {
