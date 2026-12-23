@@ -3,6 +3,8 @@
 // Bemor kartasidagi «Nazorat» tabi: dori tayinlash, bekor qilish, bemorga xabar, bemor savoliga javob, holat/javoblarni o'qish.
 // Admin panel «Insult nazorat» tabi: amal 'hisobot' — faqat super admin, shifokorlar bo'yicha nazoratdagi bemorlar.
 // «Javob kutayotgan savollar» sahifasi: amal 'savollar' — faqat foydalanuvchi RLS orqali ko'ra oladigan bemorlarning savollari.
+// Bemor kartasi «Botdan uzish»: amal 'botdan_uzish' — bemorni botdagi kuzatuvdan chiqaradi (bot bazasidagi
+//   registr_nazorat_tugat). Ma'lumot o'chmaydi; dorilar to'xtaydi, navbatdagi xabarlar bekor bo'ladi; qayta yuborish mumkin.
 // Sozlamalar: amallar 'tg_holat' / 'tg_kod' / 'tg_uz' — shifokorning o'z Telegramini botga ulash (bemor savoli xabarnomasi).
 //  - JWT majburiy. Ko'rish: foydalanuvchi insult_qabul yozuvini RLS orqali ko'ra olsa (shifokor, admin, rahbar, super admin).
 //  - Yozish: insult_nazorat_yozish_ruxsat() — faqat Shifokor (o'z muassasasi) va super admin.
@@ -24,7 +26,9 @@ const json = (status: number, body: unknown) =>
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VAQT_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
-const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob']);
+const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob', 'botdan_uzish']);
+// «Botdan uzish»da Telegrami ulangan bemorga yakunlovchi xabar yuborilsinmi
+const UZISH_XABAR = false;
 const JAVOB_MAX = 750;
 const SHIFOKOR_AMAL = new Set(['tg_holat', 'tg_kod', 'tg_uz']);
 const BOT_USERNAME = 'InsultNazoratUzBot';
@@ -198,6 +202,29 @@ async function nazoratHisobot(userDb: any) {
   return json(200, { shifokorlar });
 }
 
+// Bemorni botdagi kuzatuvdan chiqarish (bot bazasida yozuv, dorilar va xabarlar tarixi saqlanadi)
+async function botdanUzish(cfg: any, id: string, userId: string, fio: string | null) {
+  let resp: Response;
+  try {
+    resp = await fetch(`${String(cfg.url).replace(/\/+$/, '')}/rest/v1/rpc/registr_nazorat_tugat`, {
+      method: 'POST',
+      headers: { apikey: cfg.anon_key, Authorization: `Bearer ${cfg.anon_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kalit: cfg.kalit, p_registr_id: id, p_profil: userId, p_fio: fio, p_xabar: UZISH_XABAR }),
+    });
+  } catch (_e) {
+    return json(502, { error: 'Bot bazasiga ulanib bo\'lmadi. Qayta urinib ko\'ring.' });
+  }
+  if (!resp.ok) {
+    console.error('Bot bazasi xatosi botdan_uzish', resp.status, (await resp.text()).slice(0, 300));
+    return json(502, { error: `Bot bazasi xatosi (${resp.status})` });
+  }
+  const natija = await resp.json();
+  if (natija?.ok) return json(200, natija);
+  if (natija?.sabab === 'tugagan') return json(409, { code: 'removed', error: 'Bemor allaqachon botdan uzilgan' });
+  if (natija?.sabab === 'topilmadi') return json(409, { code: 'not_sent', error: 'Bemor hali botga yuborilmagan' });
+  return json(502, { error: 'Amalni bajarib bo\'lmadi' });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Faqat POST' });
@@ -262,6 +289,8 @@ Deno.serve(async (req: Request) => {
     p_data.savol_id = body.savol_id;
     p_data.matn = matn(body.matn, JAVOB_MAX);
   }
+
+  if (amal === 'botdan_uzish') return botdanUzish(cfg, id, u.user.id, fio);
 
   // 3) Bot bazasiga so'rov
   let resp: Response;

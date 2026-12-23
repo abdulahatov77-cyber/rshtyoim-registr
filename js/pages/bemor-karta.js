@@ -2303,6 +2303,7 @@ const BemorKartaPage = {
       return `<span class="flex items-center gap-2 flex-wrap">
         <button class="${base} bg-emerald-600/90 text-white cursor-default" disabled title="${esc(Utils.formatDateTime(h.yuborilgan_vaqt))}">✓ ${t('bot.sent')}</button>
         <button class="${base} bg-white text-purple-800 hover:bg-purple-50" onclick="BemorKartaPage.botYangiKod()" title="${esc(t('bot.newCodeHint'))}">🔑 ${t('bot.newCode')}</button>
+        <button class="${base} bg-white text-red-700 hover:bg-red-50" onclick="BemorKartaPage.botdanUzish()" title="${esc(t('bot.unlinkHint'))}">🔌 ${t('bot.unlink')}</button>
       </span>`;
     }
     if (h && h.status === 'xato') {
@@ -2388,6 +2389,27 @@ const BemorKartaPage = {
     } finally {
       BemorKartaPage._botBusy = false;
     }
+  },
+
+  // «Botdan uzish»: bemor botdagi kuzatuvdan chiqariladi (dorilar to'xtaydi, navbatdagi xabarlar bekor bo'ladi).
+  // Bemor ma'lumotlari va tarix o'chmaydi; tugma «Botga yuborish» holatiga qaytadi, keyin qayta yuborish mumkin.
+  async botdanUzish() {
+    const p = BemorKartaPage._patient;
+    if (!p?.id || BemorKartaPage._botBusy) return;
+    if (!confirm(t('bot.unlinkConfirm'))) return;
+    BemorKartaPage._botBusy = true;
+    try {
+      const r = await DB.insultNazorat(p.id, 'botdan_uzish');
+      const n = Number(r?.dorilar) || 0;
+      showToast(n ? t('bot.unlinkedDrugs', { n }) : t('bot.unlinked'), 'success', 7000);
+    } catch (e) {
+      showToast(e.message || t('bot.networkError'), 'error', 9000);
+    } finally {
+      BemorKartaPage._botBusy = false;
+    }
+    if (BemorKartaPage._patient?.id !== p.id) return;
+    await BemorKartaPage.botHolatYukla();
+    if (BemorKartaPage._activeTab === 8) BemorKartaPage.loadTab(8);
   },
 
   // Bog'lash oynasi: QR kod (t.me/<bot>?start=KOD) + zaxira sifatida kodning o'zi.
