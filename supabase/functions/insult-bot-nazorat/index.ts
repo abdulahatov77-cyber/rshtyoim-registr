@@ -28,7 +28,7 @@ const VAQT_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const SANA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const YOZISH = new Set(['dori_qosh', 'dori_bekor', 'xabar_yubor', 'savol_javob', 'botdan_uzish']);
 // «Botdan uzish»da Telegrami ulangan bemorga yakunlovchi xabar yuborilsinmi
-const UZISH_XABAR = false;
+const UZISH_XABAR = true;
 const JAVOB_MAX = 750;
 const SHIFOKOR_AMAL = new Set(['tg_holat', 'tg_kod', 'tg_uz']);
 const BOT_USERNAME = 'InsultNazoratUzBot';
