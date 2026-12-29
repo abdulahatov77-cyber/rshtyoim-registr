@@ -2011,7 +2011,7 @@ const BemorKartaPage = {
           ` : `
           <div class="form-group">
             <label class="form-label">NIHSS (qabul)</label>
-            <input id="edit-nihss" type="number" class="form-input" value="${p.nihss_qabul||''}" min="0" max="42"/>
+            <input id="edit-nihss" type="number" class="form-input" value="${p.nihss_qabul??''}" min="0" max="42"/>
           </div>
           <div class="form-group">
             <label class="form-label">GCS bali</label>

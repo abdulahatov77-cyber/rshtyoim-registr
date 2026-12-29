@@ -387,7 +387,7 @@ const InsultYangiPage = {
           <input id="simptom_vaqt" type="hidden" value="${d.simptom_vaqt||''}"/>
           <p class="text-xs text-slate-400 mt-1">24 soatgacha — aniq soat, 24 soatdan ko'p bo'lsa "24 soatdan ortiq" avtomatik ko'rinadi. Uyquda boshlangan bo'lsa <span class="underline cursor-pointer text-blue-500" onclick="InsultYangiPage.setSimptomUyqu()">shu yerni bosing</span>.</p>
         `,true)}
-        ${this.field('nihss_qabul','NIHSS qabul paytida (0–42 ball)',`<div class="flex gap-2 items-center"><input id="nihss_qabul" type="number" min="0" max="42" class="form-input w-full bg-slate-50 cursor-not-allowed" value="${d.nihss_qabul||''}" placeholder="${t('placeholder.useCalculator')}" readonly style="pointer-events:none;opacity:0.8"/><button type="button" class="flex-shrink-0 bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors border border-blue-200 flex items-center gap-1" onclick="Calculators.openNIHSS('nihss_qabul')">🧮 Hisoblash</button></div>
+        ${this.field('nihss_qabul','NIHSS qabul paytida (0–42 ball)',`<div class="flex gap-2 items-center"><input id="nihss_qabul" type="number" min="0" max="42" class="form-input w-full bg-slate-50 cursor-not-allowed" value="${d.nihss_qabul??''}" placeholder="${t('placeholder.useCalculator')}" readonly style="pointer-events:none;opacity:0.8"/><button type="button" class="flex-shrink-0 bg-blue-100 text-blue-700 hover:bg-blue-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors border border-blue-200 flex items-center gap-1" onclick="Calculators.openNIHSS('nihss_qabul')">🧮 Hisoblash</button></div>
           <div id="nihss-tavsiya">${Calculators.tavsiyaHtml(Calculators.nihssTavsiya(d.nihss_qabul, d.insult_turi, d.gcs_bali), d.nihss_qabul, 'NIHSS')}</div>`,true)}
         ${this.field('gcs_bali','Glazgo shkalasi (GCS), (3-15 ball)',`<div class="flex gap-2 items-center"><input id="gcs_bali" type="number" min="3" max="15" class="form-input w-full bg-slate-50 cursor-not-allowed" value="${d.gcs_bali||''}" placeholder="${t('placeholder.useCalculator')}" readonly style="pointer-events:none;opacity:0.8"/><button type="button" class="flex-shrink-0 bg-purple-100 text-purple-700 hover:bg-purple-200 px-3 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors border border-purple-200 flex items-center gap-1" onclick="Calculators.openGCS('gcs_bali')">🧮 Hisoblash</button></div>
           <div id="gcs-tavsiya">${Calculators.tavsiyaHtml(Calculators.gcsTavsiya(d.gcs_bali), d.gcs_bali, 'Glazgo (GCS)')}</div>`,true)}
@@ -482,7 +482,7 @@ const InsultYangiPage = {
   // (bo'sh formada blok chizilmaydi va tavsiya saqlanmaydi).
   _cdssKirish() {
     const d = InsultYangiPage._data || {};
-    if (!d.insult_turi && !d.gcs_bali && !d.nihss_qabul && !d.mskt) return null;
+    if (!d.insult_turi && !d.gcs_bali && (d.nihss_qabul ?? '') === '' && !d.mskt) return null;
 
     const [sys, dia] = String(d.qon_bosimi || '').split('/');
     const soatRaw = parseInt(d._simptom_soat_raw);
@@ -491,7 +491,7 @@ const InsultYangiPage = {
     return {
       insult_turi: d.insult_turi || null,
       gcs:         d.gcs_bali   || null,
-      nihss:       d.nihss_qabul || null,
+      nihss:       d.nihss_qabul ?? null,
       aspects:     d.mskt_angiografiya === 'Ha' ? InsultYangiPage._calcAspects(d) : null,
       mskt:        d.mskt || null,
       boshlanish_daqiqa: (!uyqu && !isNaN(soatRaw) && soatRaw > 0) ? soatRaw * 60 : null,
@@ -1396,7 +1396,7 @@ const InsultYangiPage = {
     // 0 yoki noreal qiymatlar — keyingi bosqichga o'tkazmaymiz
     if (this._step === 2 && valid) {
       const nihss = parseInt(this._data.nihss_qabul);
-      if (!(nihss >= 1 && nihss <= 42)) {
+      if (!(nihss >= 0 && nihss <= 42)) {
         valid = false;
         const el = document.getElementById('nihss_qabul');
         if (el) el.classList.add('border-red-500');
@@ -1410,12 +1410,15 @@ const InsultYangiPage = {
         showToast(t('validation.gcsRequired'), 'error', 6000);
       }
       // GCS ≤8 (koma) bo'lsa NIHSS ong bandlari o'zi kamida 7 ball beradi
-      if (gcs >= 3 && gcs <= 8 && nihss >= 1 && nihss < 7) {
+      if (gcs >= 3 && gcs <= 8 && nihss >= 0 && nihss < 7) {
         valid = false;
         document.getElementById('nihss_qabul')?.classList.add('border-red-500');
         document.getElementById('gcs_bali')?.classList.add('border-red-500');
         showToast(t('validation.gcsNihssMismatch'), 'error', 8000);
       }
+      // Kalkulyatorda hamma band boshida 0 turadi — TIA bo'lmasa 0 ball tasodifan qolmaganini so'raymiz
+      if (valid && nihss === 0 && !/^TIA/i.test(this._data.insult_turi || '')
+          && !confirm(t('validation.nihssZeroConfirm'))) valid = false;
       if ((this._data.simptom_vaqt || '') === '0 soat') {
         valid = false;
         const el = document.getElementById('simptom_soat_raw');
