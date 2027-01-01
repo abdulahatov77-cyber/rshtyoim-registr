@@ -17,6 +17,7 @@ const DashboardPage = {
   _viewDateTo: null,
   _viewDateMode: null,
   _viewSelectedYear: null,
+  _dateFilterInitialized: false,
   _chartMode: 'abs', // 'abs' | '100k'
   _regionData: [],
   _regionProfile: null,
@@ -199,6 +200,7 @@ const DashboardPage = {
   },
 
   async loadData() {
+    DashboardPage.initializeDateFilter();
     const seq = ++DashboardPage._loadSeq;
     DashboardPage._sourceData = null;
     DashboardPage._sourceSelection = null;
@@ -371,7 +373,7 @@ const DashboardPage = {
     const year = new Date(Date.now() + 5 * 3600000).getUTCFullYear();
     const current = DashboardPage._viewDateFrom ? new Date(new Date(DashboardPage._viewDateFrom).getTime() + 5 * 3600000).toISOString().slice(0, DashboardPage._viewDateMode === 'month' ? 7 : 4) : '';
     const periods = [];
-    for (let y = year; y >= 2024; y--) {
+    for (let y = Math.max(year, DashboardPage._viewSelectedYear || year); y >= 2024; y--) {
       periods.push(option(String(y), String(y), current === String(y)));
       for (let m = 1; m <= 12; m++) {
         const value = `${y}-${String(m).padStart(2, '0')}`;
@@ -571,13 +573,13 @@ const DashboardPage = {
           const activeMode = DashboardPage._viewDateMode;
           const selYear = DashboardPage._viewSelectedYear;
 
-          // Yillarni aniqlash (2024 dan hozirgi yilgacha)
+          // Tanlangan yil har doim yil tugmalari orasida ko'rinsin.
           const years = [];
-          for (let y = 2024; y <= curY; y++) years.push(y);
+          for (let y = 2024; y <= Math.max(curY, selYear || curY); y++) years.push(y);
 
           const yearBtns = years.map(y => {
             const from = new Date(`${y}-01-01T00:00:00+05:00`).toISOString();
-            const to   = new Date(`${y}-12-31T23:59:59+05:00`).toISOString();
+            const to   = new Date(`${y}-12-31T23:59:59.999+05:00`).toISOString();
             const isActive = (activeMode === 'year' && activeFrom === from) || (selYear === y && activeMode === 'month');
             return `<button onclick="DashboardPage.setDateFilter('${from}','${to}','year')"
               class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${isActive ? 'bg-amber-700 text-white border-amber-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">${y}</button>`;
@@ -871,7 +873,18 @@ const DashboardPage = {
     DashboardPage.loadData();
   },
 
+  initializeDateFilter() {
+    if (DashboardPage._dateFilterInitialized) return;
+    const year = 2027;
+    DashboardPage._viewDateFrom = new Date(`${year}-01-01T00:00:00+05:00`).toISOString();
+    DashboardPage._viewDateTo = new Date(`${year}-12-31T23:59:59.999+05:00`).toISOString();
+    DashboardPage._viewDateMode = 'year';
+    DashboardPage._viewSelectedYear = year;
+    DashboardPage._dateFilterInitialized = true;
+  },
+
   setDateFilter(from, to, mode) {
+    DashboardPage._dateFilterInitialized = true;
     DashboardPage._viewDateFrom = from;
     DashboardPage._viewDateTo   = to;
     DashboardPage._viewDateMode = mode || null;
